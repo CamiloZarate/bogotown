@@ -109,6 +109,7 @@ function preparar(l){
  // Los estrechamientos se anuncian: el ancho útil baja 12 cm por metro, para que la gente se acomode antes.
  for(let i=1;i<n;i++)wa[i]=min(wa[i],wa[i-1]+.12*h);for(let i=n-2;i>=0;i--)wa[i]=min(wa[i],wa[i+1]+.12*h)
  for(let pasada=0;pasada<2;pasada++){
+  if(pasada)enderezar(qx,qz,wa,n,h)
   for(let i=0;i<n;i++){sx[i+1]=sx[i]+qx[i];sz[i+1]=sz[i]+qz[i]}
   for(let i=0;i<n;i++){const r=min(pasada?ceil(2.5/h):ceil(1.25*(wa[i]+1.6)/h),i,n-1-i),k=2*r+1;qx[i]=(sx[i+r+1]-sx[i-r])/k;qz[i]=(sz[i+r+1]-sz[i-r])/k}
  }
@@ -123,6 +124,16 @@ function preparar(l){
  return {id:l.id,src:l,L,N,H,x,z,tx,tz,kap,W,niv,pasa:l.pasa??[],pend:new Float32Array(N).fill(NaN),s0:l.s0??l.desde??0,zona:ZONAS[+String(l.tramo?.id??l.tramo??'').replace(/\D/g,'')]??corriente,x0,x1,z0,z1,lo:0,hi:L,lo0:0,hi0:L,hitos:[]}
 }
 const ceil=Math.ceil
+// Un quiebre más cerrado que el ancho de la calzada amontona a los de adentro en un punto: se suaviza sólo ahí hasta que quepan.
+function enderezar(x,z,wa,n,h){
+ for(let v=0;v<8;v++){
+  let hay=false;const peso=new Float32Array(n),R=ceil(9/h)
+  for(let i=2;i<n-2;i++){const a=x[i+2]-x[i],b=z[i+2]-z[i],c=x[i]-x[i-2],d=z[i]-z[i-2],q=a*d-b*c;if(abs(q)*(wa[i]+.5)>2*h*sqrt((a*a+b*b)*(c*c+d*d))||a*c+b*d<0){hay=true;for(let j=max(0,i-R);j<=min(n-1,i+R);j++)peso[j]=max(peso[j],1-abs(j-i)/(R+1))}}
+  if(!hay)return
+  const X=x.slice(),Z=z.slice()
+  for(let i=1;i<n-1;i++)if(peso[i]>0){const r=min(ceil(4/h),i,n-1-i);let a=0,b=0;for(let j=i-r;j<=i+r;j++){a+=X[j];b+=Z[j]}const c=2*r+1,f=min(1,peso[i]*1.5);x[i]+=(a/c-X[i])*f;z[i]+=(b/c-Z[i])*f}
+ }
+}
 const anchoEn=(v,s)=>{const u=topa(s/v.H,0,v.N-1.000001),i=u|0;return v.W[i]+(u-i)*(v.W[i+1]-v.W[i])}
 const nivelEn=(v,s)=>v.niv[topa(round(s/v.H),0,v.N-1)]
 const aOtroNivel=(v,s)=>{for(let k=0;k<v.pasa.length;k+=2)if(s>v.pasa[k]&&s<v.pasa[k+1])return true;return false}
@@ -208,8 +219,9 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  const jug={hay:false,x:.1,z:.1,vx:.1,vz:.1,r:.4,hl:.4,a:.1,fx:.1,fz:.1,peligro:0,nv:0,v:[null,null,null],s:new Float64Array(3),d:new Float64Array(3)}
  const cuenta={toques:0,frenazos:0,atascos:0,nacen:0}
  let solidos=null
- const F={actores:A,n:0,avanzar,cambiar,hora,reloj:0,cuenta,paso:c=>paso(c,t),poner(s){solidos=s},get meta(){return meta},get metros(){return L},get vias(){return vias},get nudos(){return J}}
+ const F={actores:A,n:0,avanzar,cambiar,hora,reloj:0,cuenta,paso:c=>paso(c,t),poner(s){solidos=s},get meta(){return meta},get metros(){return L},get vias(){terminar();return vias},get nudos(){terminar();return J}}
 
+ let quiere=lineas
  function montar(ls){
   const V=[]
   for(const l of ls){let v=guardadas.get(l.id??l);if(!v||v.src!==l){v=preparar(l);guardadas.set(l.id??l,v)}V.push(v)}
@@ -234,7 +246,15 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   for(const v of V)v.hitos.sort((a,b)=>a.s-b.s)
  }
  const siguiente=q=>{const H=q._v.hitos;if(q._e>0){q._h=0;while(q._h<H.length&&H[q._h].s<=q._s+.01)q._h++}else{q._h=H.length-1;while(q._h>=0&&H[q._h].s>=q._s-.01)q._h--}q._sal=-1;q._nudo=null}
- function cambiar(ls,j){
+ // Preparar una línea larga toma un par de milisegundos: se hace de a una por cuadro y, mientras tanto, todo sigue con las de antes.
+ const terminar=()=>{if(quiere){const l=quiere;quiere=null;aplicar(l)}}
+ function preparando(){
+  if(!quiere)return
+  for(const l of quiere){const v=guardadas.get(l.id??l);if(!v||v.src!==l){guardadas.set(l.id??l,preparar(l));return}}
+  terminar()
+ }
+ function cambiar(ls){quiere=ls}
+ function aplicar(ls){
   montar(ls)
   for(const q of A)if(q.vivo){if(!vias.includes(q._v)||(q._g===2&&!vias.includes(q._ge)))q.vivo=false;else if(q._g!==2){if(q._g===1)q._u0=0;q._g=0;siguiente(q)}}
   for(const q of A)if(q.vivo&&!A[q.lider].vivo)suelto(q)
@@ -338,7 +358,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    let ad,la,ve,vl,me;const po=px===px?doblez(o,pn,max(.6,q._u)):NaN
    if(po===po){ad=po-px;const c=o._g===2||recta?.24:0;la=o._u-q._u;if(c>0&&(o._f<3||q._f<3))la-=sign(la)*min(abs(la),c);ve=o.v;vl=0;me=la}
    // Por la misma curva, o recién salido de ella: se mide a lo largo de la curva.
-   else if(recta&&o._g===2&&o._go===q._go&&o._ge===q._ge&&o._gd===q._gd){ad=(o._q/o._gl-q._q/q._gl)*q._gl;la=o._u0-q._u0;la-=sign(la)*min(abs(la),.2);ve=o.v;vl=0;me=la}
+   else if(recta&&o._g===2&&o._go===q._go&&o._ge===q._ge&&o._gd===q._gd){ad=(o._q/o._gl-q._q/q._gl)*q._gl;la=o._u0-q._u0;if(o._f<3||q._f<3)la-=sign(la)*min(abs(la),.2);ve=o.v;vl=0;me=la}
    else if(recta&&o._g!==2&&o._v===q._ge&&o._e===q._gd&&(o._s-q._gS)*q._gd>-1){ad=q._gl-q._q+(o._s-q._gS)*q._gd;la=o._u-q._gU;ve=o.v;vl=o._w;me=o._m-q._gU}
    else if(!recta&&o._g!==2&&o._v===va){
     ad=(o._s-s)*e;if(o._e===e){la=o._u-u;ve=o.v;vl=o._w;me=o._m-u}else{la=-o._u-u;ve=-o.v;vl=-o._w;me=-o._m-u}
@@ -500,7 +520,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // Curvas de la vía.
   if(q._g<2&&rueda)for(let k=1;k<=4;k++){const m=k*k*1.1,i=topa(round((q._s+e*m)/v.H),0,v.N-1),c=abs(v.kap[i]);if(c>.02)v0=min(v0,sqrt(q._al/c+1.6*m))}
   // Lo que viene: cruce con carros, unión con otro ramal o la punta.
-  let pu=q._pb*W,caja=false,dentro=false,adentro=false // adentro: en pleno cruce, nadie espera a nadie; caja: cerca de una raya no se invade el otro sentido; dentro: ya en la unión, nadie cambia de puesto
+  let pu=q._pb*W,caja=false,dentro=false,adentro=q._g>0 // adentro: en pleno cruce, nadie espera a nadie; caja: cerca de una raya no se invade el otro sentido; dentro: ya en la unión, nadie cambia de puesto
   if(q._g===0){
    const h=H[q._h],o=H[q._h-e]
    q._pn=h&&h.n&&h.n.brazos.length===1&&(h.s-q._s)*e<22?h.n:o&&o.n&&o.n.brazos.length===1&&(q._s-o.s)*e<16?o.n:null
@@ -675,7 +695,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  // ---- cada cuadro
  function avanzar(dt,j,despejar=false){
   if(!(dt>0))return
-  dt=min(dt,.25)
+  dt=min(dt,.25);preparando()
   let golpe=false
   if(j){
    const dx=j.x-jug.x,dz=j.z-jug.z
@@ -701,6 +721,5 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   contar()
  }
  function contar(){let n=0;for(let i=0;i<cupo;i++)if(A[i].vivo)n=i+1;F.n=n}
- montar(lineas)
  return F
 }
