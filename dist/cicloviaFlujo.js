@@ -190,7 +190,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // Interno: vía, sentido, lateral propio (0 centro, + derecha), velocidades y metas.
   _i:i,_v:null,_e:1,_u:.1,_w:.1,_m:.1,_c:.1,_p:.1,_f:0,_hl:.1,_r:.1,_am:.1,_b:.1,_wl:.1,_al:.1,_s0:.1,_t:.1,_gs:.1,_gu:.1,_n:1,_pl:0,
   _h:0,_sal:-1,_nudo:null,_g:0,_q:.1,_gl:.1,_ge:null,_go:null,_gd:1,_gS:.1,_gU:.1,_gv:.1,x0:.1,z0:.1,x1:.1,z1:.1,x2:.1,z2:.1,x3:.1,z3:.1,
-  _de:.1,_re:0,_rt:.1,_gt:.1,_pb:.1,_ac:.1,_ze:.1,_bl:.1,_pa:.1,_as:.1,_yo:.1,_can:.1,_u0:.1,_sP:.1,_br:null,_ry:.1})
+  _de:.1,_re:0,_rt:.1,_gt:.1,_pb:.1,_ac:.1,_ze:.1,_bl:.1,_pa:.1,_as:.1,_yo:.1,_can:.1,_u0:.1,_sP:.1,_br:null,_ld:.1,_ry:.1})
  const A=Array.from({length:cupo},(_,i)=>nuevo(i)),C=PLANTILLAS.map(()=>0)
  // La gente se reparte donde se ve: hasta R por delante de la cámara y hasta 0,58 R por detrás.
  const alcance=(dx,dz,d)=>dx*jug.fx+dz*jug.fz<-.34*d?R*.58:R
@@ -363,18 +363,19 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   lugar(v,sP,e*q._u);const x0=O[0],z0=O[1],tx=O[2]*e,tz=O[3]*e
   const wB=anchoEn(w,b.s);let uB=topa(q._u*wB/anchoEn(v,sP),min(.45,wB*.3),wB-q._r-.05)
   const vuelta=O[2]*e*sin(b.a)-O[3]*e*cos(b.a)<-.9;if(vuelta)uB=min(wB-q._r-.05,max(q._u,(q._f<3?1.7:.9)-q._u))
-  lugar(w,b.s,b.dir*uB);let bx=O[0],bz=O[1];const cx=O[2]*b.dir,cz=O[3]*b.dir,sn=tx*cz-tz*cx,co=tx*cx+tz*cz
+  const sB=vuelta?sP:b.s // en la punta, medio círculo parejo: sale a la misma altura por la que entró
+  lugar(w,sB,b.dir*uB);let bx=O[0],bz=O[1];const cx=O[2]*b.dir,cz=O[3]*b.dir,sn=tx*cz-tz*cx,co=tx*cx+tz*cz
   // Distancia de salida: donde se cortan las dos paralelas, más el radio del giro.
   let y
   if(co<-.9)y=0
   else if(abs(sn)>.3){y=((x0-bx)*tz-(z0-bz)*tx)/(cx*tz-cz*tx);y=topa(y,-14,14);const en=(bx+cx*y-x0)*tx+(bz+cz*y-z0)*tz;y+=topa(en,q._f<3?3:1.5,q._f<3?5:3)}
   else y=max(3.5,hypot(bx-x0,bz-z0)*.5+2)
-  q._gS=topa(b.s+b.dir*y,.02,w.L-.02);q._gU=uB
+  q._gS=topa(sB+b.dir*y,.02,w.L-.02);q._gU=uB
   lugar(w,q._gS,b.dir*uB)
   const x3=O[0],z3=O[1],ux=O[2]*b.dir,uz=O[3]*b.dir,cu=hypot(x3-x0,z3-z0),th=max(.02,abs(atan2(tx*uz-tz*ux,tx*ux+tz*uz))),h=cu*min(.72,4/3*Math.tan(th/4)/(2*sin(th/2)))
   q.x0=x0;q.z0=z0;q.x1=x0+tx*h;q.z1=z0+tz*h;q.x2=x3-ux*h;q.z2=z3-uz*h;q.x3=x3;q.z3=z3
   let lar=0,ax=x0,az=z0;for(let i=1;i<=8;i++){bez(q,i/8);lar+=hypot(O[0]-ax,O[1]-az);ax=O[0];az=O[1]}
-  q._u0=q._u;q._gl=max(.3,lar);q._q=0;q._ge=w;q._gd=b.dir;q._gv=max(q._f<3?1.15:.8,sqrt(q._al*max(.5,cu/(2*sin(th/2)))))
+  q._ld=0;q._u0=q._u;q._gl=max(.3,lar);q._q=0;q._ge=w;q._gd=b.dir;q._gv=max(q._f<3?1.15:.8,sqrt(q._al*max(.5,cu/(2*sin(th/2)))))
  }
  function bez(q,f){
   const g=1-f,a=g*g*g,b=3*g*g*f,c=3*g*f*f,d=f*f*f
@@ -586,7 +587,10 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   if(q._g===2){
    bez(q,qq/q._gl);const k=hypot(O[2],O[3])/q._gl;qq+=(q.v+nv)/2*dt/max(.35,k)
    if(qq>=q._gl){qq=q._gl;fin=true}
-   bez(q,qq/q._gl);x=O[0];z=O[1];a=atan2(O[2],-O[3])
+   // En plena curva también se le abre campo al jugador, sin dejar la curva.
+   let ld=0;if(jug.hay&&abs(jug.x-ax)<6&&abs(jug.z-az)<6){const c=1/(hypot(O[2],O[3])||1),cx=O[2]*c,cz=O[3]*c,dx=jug.x-O[0],dz=jug.z-O[1],ad=dx*cx+dz*cz,la=-dx*cz+dz*cx,f=q._r+jug.r+.35;if(ad>-1.2&&ad<5&&abs(la)<f){const izq=la-f,der=la+f;ld=q._u0>1.4||izq>-.5?izq:der}}
+   q._ld+=topa((ld-q._ld)*2,-.25-nv*.3,.25+nv*.3)*dt
+   bez(q,qq/q._gl);const c=1/(hypot(O[2],O[3])||1);x=O[0]-O[3]*c*q._ld;z=O[1]+O[2]*c*q._ld;a=atan2(O[2],-O[3])
   }else{
    lugar(v,s,e*u);const bx=O[0],bz=O[1];lugar(v,s+e*.4,e*u);const g=max(.3,hypot(O[0]-bx,O[1]-bz)/.4),wl=q._w,av=sqrt(max(0,((q.v+nv)/2)**2-wl*wl*.9))
    s=topa(s+e*av*dt/g,.01,v.L-.01);const lim=anchoEn(v,s)-q._r+.02;if(!(wl>0&&u>lim-.05))u+=wl*dt;if(u>lim)u=max(lim,u-.5*dt)
@@ -607,7 +611,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   q.rodado+=di;if(q.rodado>4e3)q.rodado-=4e3
   const bici=q._f<3;if(bici)q.pedalea=q._ac>-.35&&nv>.3&&!(q.pend<-.035)
   if(!bici||q.pedalea){q.fase+=di/(q.bici===2?METROS_RUTA:METROS[q.clase]);if(q.fase>=1)q.fase-=1}
-  if(fin){q._v=q._ge;q._e=q._gd;q._s=q._gS;q._u=q._gU;q._m=q._gU;q._w=0;q._g=0;siguiente(q)}
+  if(fin){q._v=q._ge;q._e=q._gd;q._s=q._gS;q._u=q._m=q._gU+q._ld;q._w=0;q._g=0;siguiente(q)}
   publicar(q)
  }
  function choca(q,x,z,a,ax,az,aa){
