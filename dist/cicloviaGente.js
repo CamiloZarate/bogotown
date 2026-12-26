@@ -60,10 +60,18 @@ vec3 colorC(float c){return vec3(floor(c/65536.),mod(floor(c/256.),256.),mod(c,2
 `
 const TRAMA=`if(abs(asomaC)<.999){float r=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(asomaC>0.?r>asomaC:r<=1.+asomaC)discard;}
 `
-export async function gente({T,scene,altura,telefono=false,traer=descargar,suelo}){
+// En estas clases va un niño: solo en su bicicleta o en la silla de un adulto. A pie, en patines y en patineta sólo hay adultos.
+// Quien reparta a la gente los retira cerca de carros y tiros.
+export const esNino=a=>a.clase==='biciNino'||a.clase==='biciSilla'
+// Si algo falla a medio camino, se suelta lo que alcanzó a crearse.
+export async function gente(opciones){
+ const liberables=[]
+ try{return await armar(opciones,liberables)}catch(e){for(const x of liberables)x.dispose();throw e}
+}
+async function armar({T,scene,altura,telefono=false,traer=descargar,suelo},liberables){
  // Los pies van sobre lo que dibuja la calle, que está más arriba que el relieve.
  if(!suelo){const {piso}=await import('./cicloviaCalle.js');suelo=(x,z,a)=>piso(altura,x,z,a)}
- const q=abrir(await traer()),CUPO=telefono?40:150,raiz=new T.Group(),mallas=[],liberables=[]
+ const q=abrir(await traer()),CUPO=telefono?40:150,raiz=new T.Group(),mallas=[]
  raiz.name='Gente de la ciclovía'
  raiz.userData.figuraSol=raiz.userData.anticiparMateriales=true
  // ---- Texturas
@@ -78,12 +86,12 @@ export async function gente({T,scene,altura,telefono=false,traer=descargar,suelo
   const r=q.puestos[i]|q.puestos[NT+i]<<8,o=(r?u-r:u++)*8;for(let k=0;k<8;k++)datos[i*8+k]=unicos[o+k]
   if(!(i&8191)&&performance.now()-t>3){await ceder();t=performance.now()}
  }
- const puntos=new T.DataTexture(datos,ANCHO,filas,T.RGBAIntegerFormat,T.UnsignedShortType);puntos.internalFormat='RGBA16UI';puntos.needsUpdate=true
+ const puntos=new T.DataTexture(datos,ANCHO,filas,T.RGBAIntegerFormat,T.UnsignedShortType);puntos.internalFormat='RGBA16UI';puntos.needsUpdate=true;liberables.push(puntos)
  const lamina=async bytes=>{
   const blob=new Blob([bytes],{type:'image/webp'})
   let foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
   if(telefono){const w=foto.width>>1,h=foto.height>>1;foto.close();foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none',resizeWidth:w,resizeHeight:h,resizeQuality:'medium'})}
-  const t=new T.Texture(foto);t.format=T.RedFormat;t.flipY=false;t.anisotropy=telefono?1:4;t.needsUpdate=true
+  const t=new T.Texture(foto);liberables.push(t);t.format=T.RedFormat;t.flipY=false;t.anisotropy=telefono?1:4;t.needsUpdate=true
   // En celular no se guarda otra copia de lo que ya está en la GPU (soltar.js).
   if(telefono)t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:foto.width,height:foto.height};foto.close()}
   return t
@@ -123,7 +131,7 @@ export async function gente({T,scene,altura,telefono=false,traer=descargar,suelo
   if(!(i&31)&&performance.now()-reloj>3){await ceder();reloj=performance.now()}
  }
  const poses=new T.DataTexture(medias,HUESOS*3*POR_FILA,altoP,T.RGBAFormat,T.HalfFloatType);poses.needsUpdate=true
- liberables.push(puntos,poses,luz,tinta)
+ liberables.push(poses)
  if(telefono)for(const t of [puntos,poses])t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:t.image.width,height:t.image.height,data:null}}
  // Bytes en la GPU, con los niveles de las láminas (los perros suman 2,7 MB en computador y 1,7 en celular).
  const memoria=datos.byteLength+medias.byteLength+2*q.lado[0]*q.lado[1]*4/3/(telefono?4:1)+(telefono?1.7e6:2.7e6)
@@ -208,7 +216,7 @@ vec3 girarC(vec3 p,int parte,bool punto){
   const o=new T.InstancedMesh(g,m,cupo);o.name=nombre;o.receiveShadow=true;if(d)o.userData.silueta=d
   o.boundingSphere=new T.Sphere(new T.Vector3(0,1,0),500);o.frustumCulled=false;o.raycast=()=>{}
   o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.count=0;o.visible=false;o.userData.cupo=cupo
-  o.userData.datos=atributos.map(a=>g.attributes[a]);mallas.push(o);raiz.add(o);liberables.push(g)
+  o.userData.datos=atributos.map(a=>g.attributes[a]);mallas.push(o);raiz.add(o);liberables.push(g,o)
   return o
  }
  const NC=telefono?4:22,NB=telefono?2:6,NM=telefono?0:13,PERROS=telefono?3:12
@@ -370,7 +378,7 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   o.count++
  }
  const radioA=telefono?26:80
- const RP=(telefono?8:18)**2,RB=(telefono?6:7)**2,RM=telefono?0:19**2
+ const RP=(telefono?11:18)**2,RB=(telefono?6:7)**2,RM=telefono?0:19**2
  let cuenta=0,corteP=RP,corteB=RB,corteM=RM
  // Las distancias más cortas, en orden: la última es hasta dónde alcanza el cupo de cerca.
  const cortos=n=>({n:0,d:new Float32Array(n+1)}),masP=cortos(NC),masB=cortos(NB),masM=cortos(NB+NM)
@@ -483,5 +491,5 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
  await jauria().catch(e=>console.warn('Perros de la ciclovía',e))
  // Entra completa a la escena: así prepararProgramas.js compila todos sus materiales antes de que se vean.
  scene.add(raiz)
- return {raiz,mallas,figuras,pintar,get memoria(){return memoria},liberar(){scene.remove(raiz);for(const m of mallas)m.dispose();for(const x of liberables)x.dispose()}}
+ return {raiz,mallas,figuras,pintar,get memoria(){return memoria},liberar(){scene.remove(raiz);for(const x of liberables)x.dispose()}}
 }

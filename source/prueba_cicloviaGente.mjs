@@ -5,15 +5,18 @@ import {readFileSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import {gunzipSync} from 'node:zlib'
 import * as T from '../dist/three.module.min.js'
-import {abrir,gente,secuencias} from '../dist/cicloviaGente.js'
+import {abrir,esNino,gente,secuencias} from '../dist/cicloviaGente.js'
 import {esqueleto} from '../dist/cicloviaPoses.js'
 globalThis.createImageBitmap=async()=>({width:2048,height:2048,close(){}})
 const red=globalThis.fetch;globalThis.fetch=async u=>u.protocol==='file:'?new Response(await readFile(u)):red(u)
 const crudo=readFileSync(new URL('../dist/calle/ciclovia.bin',import.meta.url)),d=gunzipSync(crudo),datos=()=>d.buffer.slice(d.byteOffset,d.byteOffset+d.length)
 assert(crudo.length<1.3*1024*1024,'ciclovia.bin pesa '+crudo.length)
 
-// ---- Contacto con la bicicleta
+// ---- Los niños: sólo en su bicicleta o en la silla, las dos clases que anuncia esNino
 const q=abrir(datos()),bicis={},sueltos={};for(const p of q.piezas)(p.grupo==='bici'?bicis:sueltos)[p.nombre]=p
+for(const f of q.figuras)assert.equal(f.nino,f.usos.every(u=>['nino','nina','silla'].includes(u)),f.clave+': niño fuera de su bicicleta')
+assert(q.figuras.some(f=>f.nino&&!f.pc)&&['biciNino','biciSilla'].every(clase=>esNino({clase}))&&!['bici','corre','trota','camina','patina','patineta','perro'].some(clase=>esNino({clase})))
+// ---- Contacto con la bicicleta
 const ayudas={...bicis,silla:sueltos.sillaNino,patin:sueltos.patin,patineta:sueltos.patineta},cerca=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
 const girar=(A,v)=>[0,1,2].map(r=>A[3*r]*v[0]+A[3*r+1]*v[1]+A[3*r+2]*v[2])
 let peorPie=0,peorMano=0,peorPiso=0
@@ -65,4 +68,7 @@ for(const telefono of [false,true]){
   resumen.push(`${telefono?'celular':'computador'}: ${ms.toFixed(2)} ms, ${llamadas} llamadas, ${(triangulos/1e3).toFixed()} mil triángulos, ${u.toFixed(1)} MB con ${CUANTOS}`)
  g.liberar();assert(!scene.children.length)
 }
+// ---- Una falla a medio camino no deja nada en la escena ni sin soltar
+let creadas=0,sueltas=0;const T2={...T,Texture:class extends T.Texture{constructor(...a){super(...a);creadas++;this.addEventListener('dispose',()=>sueltas++)}},InstancedMesh:class{constructor(){throw Error('a propósito')}}},vacia=new T.Scene()
+await assert.rejects(gente({T:T2,scene:vacia,altura:()=>0,suelo:()=>0,traer:async()=>datos()}),/a propósito/);assert(creadas>=2&&creadas===sueltas&&!vacia.children.length)
 console.log(`Gente de la ciclovía: ${q.figuras.length} figuras, pie a ${(peorPie*100).toFixed(1)} cm y mano a ${(peorMano*100).toFixed(1)} cm como mucho, hundido ${(peorPiso*100).toFixed(1)} cm, ${(crudo.length/1024).toFixed()} KB · ${resumen.join(' · ')}`)
