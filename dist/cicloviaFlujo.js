@@ -110,6 +110,7 @@ function preparar(l){
   const f=topa((s-ac[k])/(ac[k+1]-ac[k]||1),0,1);qx[i]=p[2*k]+f*(p[2*k+2]-p[2*k]);qz[i]=p[2*k+1]+f*(p[2*k+3]-p[2*k+1])
   wa[i]=an?.length?min(an[k],an[k+1]):l.ancho??3.5;ni[i]=de?de[k]+f*(de[k+1]-de[k]):0
  }
+ // En una ciclorruta angosta las curvas se siguen de cerca, para no pisar el pasto; en una avenida se redondean más.
  // Los estrechamientos se anuncian: el ancho útil baja 12 cm por metro, para que la gente se acomode antes.
  for(let i=1;i<n;i++)wa[i]=min(wa[i],wa[i-1]+.12*h);for(let i=n-2;i>=0;i--)wa[i]=min(wa[i],wa[i+1]+.12*h)
  // Un pico que va y se devuelve en unos metros (ajuste del trazado) se corta derecho.
@@ -119,7 +120,7 @@ function preparar(l){
  for(let pasada=0;pasada<2;pasada++){
   if(pasada)enderezar(qx,qz,wa,n,h)
   for(let i=0;i<n;i++){sx[i+1]=sx[i]+qx[i];sz[i+1]=sz[i]+qz[i]}
-  for(let i=0;i<n;i++){const r=min(pasada?ceil(2.5/h):ceil(1.25*(wa[i]+1.6)/h),i,n-1-i),k=2*r+1;qx[i]=(sx[i+r+1]-sx[i-r])/k;qz[i]=(sz[i+r+1]-sz[i-r])/k}
+  for(let i=0;i<n;i++){const r=min(pasada?ceil((wa[i]<2.5?1:2.5)/h):ceil((wa[i]<2.5?.9*wa[i]:1.25*(wa[i]+1.6))/h),i,n-1-i),k=2*r+1;qx[i]=(sx[i+r+1]-sx[i-r])/k;qz[i]=(sz[i+r+1]-sz[i-r])/k}
  }
  const N=max(2,ceil(L/PASO)+1),H=L/(N-1),x=new Float64Array(N),z=new Float64Array(N),tx=new Float64Array(N),tz=new Float64Array(N),kap=new Float32Array(N),W=new Float32Array(N),niv=new Float32Array(N)
  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9
@@ -140,7 +141,7 @@ const ceil=Math.ceil
 function enderezar(x,z,wa,n,h){
  for(let v=0;v<8;v++){
   let hay=false;const peso=new Float32Array(n),R=ceil(9/h)
-  for(let i=2;i<n-2;i++){const a=x[i+2]-x[i],b=z[i+2]-z[i],c=x[i]-x[i-2],d=z[i]-z[i-2],q=a*d-b*c;if(abs(q)*(wa[i]+.5)>2*h*sqrt((a*a+b*b)*(c*c+d*d))||a*c+b*d<0){hay=true;for(let j=max(0,i-R);j<=min(n-1,i+R);j++)peso[j]=max(peso[j],1-abs(j-i)/(R+1))}}
+  for(let i=2;i<n-2;i++){const a=x[i+2]-x[i],b=z[i+2]-z[i],c=x[i]-x[i-2],d=z[i]-z[i-2],q=a*d-b*c;if(abs(q)*(wa[i]<2.5?wa[i]*.8:wa[i]+.5)>2*h*sqrt((a*a+b*b)*(c*c+d*d))||a*c+b*d<0){hay=true;for(let j=max(0,i-R);j<=min(n-1,i+R);j++)peso[j]=max(peso[j],1-abs(j-i)/(R+1))}}
   if(!hay)return
   const X=x.slice(),Z=z.slice()
   for(let i=1;i<n-1;i++)if(peso[i]>0){const r=min(ceil(4/h),i,n-1-i);let a=0,b=0;for(let j=i-r;j<=i+r;j++){a+=X[j];b+=Z[j]}const c=2*r+1,f=min(1,peso[i]*1.5);x[i]+=(a/c-X[i])*f;z[i]+=(b/c-Z[i])*f}
