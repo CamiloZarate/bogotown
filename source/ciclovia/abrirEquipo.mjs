@@ -2,9 +2,9 @@
 // Mallas propias, escritas por source/ciclovia/equipo.mjs. Metros; el frente es −z y la derecha +x, como una persona con rumbo 0.
 // Una bicicleta entera es una sola geometría: el sombreador gira ruedas, bielas y pedales con la fase de cada instancia.
 const PARTES={cuadro:0,rueda:2,bielas:3}
-export const direccionEquipo=new URL('./calle/cicloviaEquipo.bin',import.meta.url)
+export const direccionEquipo=new URL('./equipo.bin',import.meta.url)
 export async function traerEquipo(){
- const r=await fetch(direccionEquipo,{priority:'low'});if(!r.ok)throw Error('cicloviaEquipo.bin '+r.status)
+ const r=await fetch(direccionEquipo,{priority:'low'});if(!r.ok)throw Error('equipo.bin '+r.status)
  const d=await r.arrayBuffer()
  return new Uint8Array(d)[0]===31?new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():d
 }

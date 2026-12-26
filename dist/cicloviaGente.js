@@ -124,14 +124,14 @@ export async function gente({T,scene,altura,telefono=false,traer=descargar}){
  // ---- Materiales
  const uniformes={puntosC:{value:puntos},posesC:{value:poses},luzC:{value:luz},tintaC:{value:tinta},escalaC:{value:new T.Vector4(...q.centro,q.escala)},
   ejesC:{value:Object.values(bicis).filter(p=>p.anclas.biela).map(({anclas:a})=>new T.Vector4(a.ejeTras[0],a.ejeTras[1],a.ejeDel[1],a.largoBiela))},
-  cascosC:{value:figuras.map(f=>new T.Vector4(f.craneo.y,f.craneo.z,f.casco,0))},huecoC:{value:new T.Vector3(...(sueltos.cascoUrbano?.anclas.cabeza??[.08,.1,.1]))},
+  cascosC:{value:figuras.map(f=>new T.Vector4(f.craneo.y,f.craneo.z,f.casco,0))},piesC:{value:figuras.map(f=>new T.Vector3(f.rep[13][0],f.rep[13][1],f.rep[13][2]))},huecoC:{value:new T.Vector3(...(sueltos.cascoUrbano?.anclas.cabeza??[.08,.1,.1]))},
   bielaC:{value:Object.values(bicis).filter(p=>p.anclas.biela).map(({anclas:a})=>new T.Vector2(...a.biela))}}
  const tipoBici={};Object.values(bicis).filter(p=>p.anclas.biela).forEach((p,i)=>{tipoBici[p.nombre]=i})
  const nb=max(1,uniformes.ejesC.value.length)
  const lugar=`(vec3(a.xyz)/65535.*escalaC.w-escalaC.xyz)`
  const persona=s=>{
   Object.assign(s.uniforms,uniformes)
-  s.vertexShader=COMUN(ANCHO)+`uniform vec4 escalaC,cascosC[${figuras.length}];uniform vec3 huecoC;attribute vec4 gestoC,tinteC;varying vec2 uvC;varying float asomaC;flat varying vec3 telaC;
+  s.vertexShader=COMUN(ANCHO)+`uniform vec4 escalaC,cascosC[${figuras.length}];uniform vec3 huecoC,piesC[${figuras.length}];attribute vec4 gestoC,tinteC;varying vec2 uvC;varying float asomaC;flat varying vec3 telaC;
 `+s.vertexShader.replace('void main() {',`void main() {
  int iC=gl_VertexID+int(abs(gestoC.w)+.5);uvec4 a=puntoC(iC,0),b=puntoC(iC,1);ivec2 fC=ivec2(gestoC.xy+.5);
  vec2 wC=vec2(float(b.w&255u),float(b.w>>8u))/255.;
@@ -144,7 +144,7 @@ export async function gente({T,scene,altura,telefono=false,traer=descargar}){
  // Con casco, el pelo que sobra se acomoda por dentro.
  if(tinteC.w>.5&&(b.z&31u)==4u){vec4 h=cascosC[int(tinteC.w-.5)];vec3 o=vec3(0.,h.xy),r=(transformed-o)/(huecoC*h.z);float l=length(r);if(transformed.y>h.x-.02&&l>.96)transformed=o+(transformed-o)*mix(1.,.96/l,smoothstep(h.x-.02,h.x+.01,transformed.y));}
  // Dentro de la bota de patín el zapato se encoge.
- if(gestoC.w<0.&&((b.z&31u)==13u||(b.z&31u)==16u)&&transformed.y<.13)transformed=vec3(transformed.x,transformed.y*.75+.03,transformed.z*.72);
+ if(gestoC.w<0.&&((b.z&31u)==13u||(b.z&31u)==16u)){vec3 t=piesC[int(abs(tinteC.w)-.5)];t.x=abs(t.x)*sign(transformed.x);transformed=mix(transformed,t,.92);}
  transformed=vec4(transformed,1.)*poseC;`)
   s.fragmentShader='uniform sampler2D luzC,tintaC;varying vec2 uvC;varying float asomaC;flat varying vec3 telaC;\n'+s.fragmentShader
    .replace('void main() {','void main() {\n'+TRAMA+`vec2 mC=uvC*.5;if(texture2D(tintaC,mC+.5).r<.42)discard;`)
@@ -205,9 +205,9 @@ vec3 girarC(vec3 p,int parte,bool punto){
   o.userData.datos=atributos.map(a=>g.attributes[a]);mallas.push(o);raiz.add(o);liberables.push(g)
   return o
  }
- const NC=telefono?6:34,NB=telefono?2:9,NM=telefono?0:22,PERROS=telefono?3:12
+ const NC=telefono?4:22,NB=telefono?2:6,NM=telefono?0:13,PERROS=telefono?3:12
  const pCerca=agregar('Ciclovía: personas',q.largo[0],NC+6,mP,['gestoC','tinteC']),pLejos=agregar('Ciclovía: personas lejos',q.largo[1],CUPO+20,mP,['gestoC','tinteC'])
- const LB=q.largos.bici,AE=['equipoC','tinteC','poseEn'],bCerca=agregar('Ciclovía: bicicletas',LB[0],NB+4,mE,AE),bMedia=NM?agregar('Ciclovía: bicicletas a media distancia',LB[1],NM+6,mE,AE):null
+ const LB=q.largos.bici,AE=['equipoC','tinteC','poseEn'],bCerca=agregar('Ciclovía: bicicletas',LB[telefono?1:0],NB+4,mE,AE),bMedia=NM?agregar('Ciclovía: bicicletas a media distancia',LB[1],NM+6,mE,AE):null
  const bLejos=agregar('Ciclovía: bicicletas lejos',LB[2],CUPO,mE,AE)
  const LS=q.largos.suelto,sCerca=LS.length?agregar('Ciclovía: cascos y morrales',LS[0],NC*2,mE,AE):null,sLejos=LS.length?agregar('Ciclovía: cascos lejos',LS[1],CUPO,mE,AE):null
  // Mancha de contacto: larga bajo una bicicleta, redonda bajo una persona.
@@ -353,7 +353,9 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   o.count++
  }
  const radioA=telefono?26:80
- let radioP=telefono?9:22,radioB=telefono?5:9,radioM=telefono?0:24,cuenta=0
+ let radioP=telefono?8:18,radioB=telefono?6:7,radioM=telefono?0:19,cuenta=0
+ // En celular «cerca» es la malla media.
+ const base=(p,n)=>p.base[n===2&&telefono?1:2-n]
  // Nivel con cambio gradual: `nivel` va de 0 (lejos) a 1 (cerca) y en medio se dibujan los dos, tramados.
  const ir=(v,meta,dt)=>v<0?meta:v<meta?min(meta,v+dt*4):max(meta,v-dt*4)
  const dibujarPersona=(s,f,asoma,c1,c2,cerca,casco,bota)=>{
@@ -422,15 +424,15 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
     if(sube){s.vb=s.nb;s.nb=c;s.tb=.25}
     const mz=s.tb>0?1-s.tb/.25:1;if(s.tb>0)s.tb-=dt
     const L=[bLejos,bMedia,bCerca]
-    meter(L[s.nb],e.base[2-s.nb],fase,s.rueda,t,s.c3,s.c4,mz<1?mz:s.asoma,0,0,0,0,-1)
-    if(mz<1)meter(L[s.vb],e.base[2-s.vb],fase,s.rueda,t,s.c3,s.c4,-(1-mz),0,0,0,0,-1)
+    meter(L[s.nb],base(e,s.nb),fase,s.rueda,t,s.c3,s.c4,mz<1?mz:s.asoma,0,0,0,0,-1)
+    if(mz<1)meter(L[s.vb],base(e,s.vb),fase,s.rueda,t,s.c3,s.c4,-(1-mz),0,0,0,0,-1)
    }
    matriz(x,y,z,a.a,s.bici?s.cuesta:0,s.ladeo,s.bici?s.sec.talla:s.escala)
-   dibujarPersona(s,s.f,s.asoma,s.c1,s.c2,s.nivel,s.casco?s.f.indice+1:0,a.clase==='patina')
+   dibujarPersona(s,s.f,s.asoma,s.c1,s.c2,s.nivel,(s.casco?1:-1)*(s.f.indice+1),a.clase==='patina')
    if(sLejos&&d2<radioA*radioA)arreos(s,s.nivel>.5?sCerca:sLejos,s.modo)
    if(s.nino){
     const f=s.nino,c=f.sec.silla,t=(s.reloj=(s.reloj+dt*.12)%1)*c.n,j=floor(t);s.fA=c.de+j%c.n;s.fB=c.de+(j+1)%c.n;s.fk=t-j
-    matriz(x,y,z,a.a,s.cuesta,s.ladeo,c.talla);dibujarPersona(s,f,s.asoma,s.n1,s.n2,s.nivel,sueltos.cascoNino?f.indice+1:0)
+    matriz(x,y,z,a.a,s.cuesta,s.ladeo,c.talla);dibujarPersona(s,f,s.asoma,s.n1,s.n2,s.nivel,(sueltos.cascoNino?1:-1)*(f.indice+1))
     if(d2<radioA*radioA){
      const o=s.nivel>.5?sCerca:sLejos;if(sueltos.cascoNino)colgar(o,sueltos.cascoNino,s,4,0,f.craneo.y,f.craneo.z,f.casco,s.n3,0x18191c)
      const u=s.bici.anclas.silla;matriz(x,y,z,a.a,s.cuesta,s.ladeo,1);colgar(o,sueltos.sillaNino,s,-1,u[0],u[1],u[2],1,s.c4,0x2a2c30)
@@ -444,7 +446,7 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   }
   perros?.pintar(actores,n,estados,px,oy,pz,dt)
   // El radio de cerca se acomoda para no pasar del cupo.
-  radioP+=((nP>=NC?radioP*.9:telefono?9:22)-radioP)*min(1,dt*2)
+  radioP+=((nP>=NC?radioP*.9:telefono?8:18)-radioP)*min(1,dt*2)
   for(const m of mallas){
    m.visible=m.count>0;if(!m.count)continue
    m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,m.count*16);m.instanceMatrix.needsUpdate=true

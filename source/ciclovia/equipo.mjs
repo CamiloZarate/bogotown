@@ -1,11 +1,11 @@
-// Escribe dist/calle/cicloviaEquipo.bin: bicicletas, cascos, silla de niño, patines, patineta, morral, caramañola y correa.
+// Escribe source/ciclovia/equipo.bin, que source/personas/ciclovia.mjs empaca en dist/calle/ciclovia.bin: bicicletas, cascos, silla de niño, patines, patineta, morral, caramañola y correa.
 // Uso: node source/ciclovia/equipo.mjs
 import {writeFileSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import {Taller,sombrear,soldar} from './taller.mjs'
 import {bici,lejana,medidas} from './bicis.mjs'
 import {accesorios} from './accesorios.mjs'
-const salida=new URL('../../dist/calle/cicloviaEquipo.bin',import.meta.url),piezas=[]
+const salida=new URL('./equipo.bin',import.meta.url),piezas=[]
 const num=o=>typeof o==='number'?Math.round(o*1e4)/1e4:Array.isArray(o)?o.map(num):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).map(([k,v])=>[k,num(v)])):o
 function agregar(nombre,cerca,medio,lejos,anclas,o){sombrear(cerca,o);sombrear(medio,o);piezas.push({nombre,anclas:num(anclas),cerca:soldar(cerca),medio:soldar(medio),lejos:lejos&&soldar(lejos)})}
 // La misma receta con el taller en nivel medio.
