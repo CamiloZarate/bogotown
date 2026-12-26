@@ -431,7 +431,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  function curva(q,b,sP=q._s){
   const v=q._v,w=b.v,e=q._e
   lugar(v,sP,e*q._u);const x0=O[0],z0=O[1],tx=O[2]*e,tz=O[3]*e
-  const wB=anchoEn(w,b.s);let uB=topa(q._u*wB/anchoEn(v,sP),min(.45,wB*.3),wB-q._r-.05)
+  const wB=anchoEn(w,b.s);let uB=topa(q._u,min(.45,wB*.3),wB-q._r-.05)
   const vuelta=O[2]*e*sin(b.a)-O[3]*e*cos(b.a)<-.9;if(vuelta)uB=max(.35,q._u)
   const sB=vuelta?sP:b.s // en la punta, medio círculo parejo: sale a la misma altura por la que entró
   lugar(w,sB,b.dir*uB);let bx=O[0],bz=O[1];const cx=O[2]*b.dir,cz=O[3]*b.dir,sn=tx*cz-tz*cx,co=tx*cx+tz*cz
@@ -513,7 +513,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  // Donde el ramal muere en una te, los de la izquierda giran a la izquierda y los de la derecha, a la derecha: nadie se cruza.
  function porLado(q,n){let m=q._sal,mejor=9;const izq=q._u<anchoEn(q._v,q._s)*.5;for(let k=0;k<n.brazos.length;k++){const b=n.brazos[k];if(b.v===q._v)continue;const g=angulo(b.a-q.a),c=abs(abs(g)-1.57)+(g<0===izq?0:4);if(c<mejor){mejor=c;m=k}}return m}
- const peso=(b,a,q)=>{const e=abs(angulo(b.a-a));return e<.6?6:e<2.3?1:.15}
+ const peso=(b,a,q)=>{const e=abs(angulo(b.a-a));return e<.6?6:e<2.3?1:0}
  // ---- choque de dos cuerpos: distancia entre dos segmentos con su grosor
  function toca(x,z,a,hl,r,o){
   const dx=x-o.x,dz=z-o.z,ma=hl+o._hl;if(dx*dx+dz*dz>ma*ma)return 9
@@ -526,7 +526,8 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  // ---- un paso de un actor
  function mover(q,dt){
-  const g=A[q.lider],guia=g===q,v=q._v,e=q._e,W=min(anchoDe(v,q._s,e),anchoDe(v,q._s+e*(1.5+q.v*1.2),e)),rueda=q._f<3||q._f===6||q._f===7,H=v.hitos
+  const g=A[q.lider],guia=g===q,v=q._v,e=q._e,rueda=q._f<3||q._f===6||q._f===7,H=v.hitos
+  let W=min(anchoDe(v,q._s,e),anchoDe(v,q._s+e*(1.5+q.v*1.2),e))
   let tx,tz
   if(q._g===2){bez(q,q._q/q._gl);const k=1/(hypot(O[2],O[3])||1);tx=O[2]*k;tz=O[3]*k}else{lugar(v,q._s,0);tx=O[2]*e;tz=O[3]*e}
   const n=vecinos(q,tx,tz)
@@ -557,7 +558,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
       if(une){let f=0;for(const k of h.n.brazos)if(k.v===v&&(k.dir===-e||h.n.brazos.length<3))f=k.fase;queda=quedaTurno(h.n,f,t)}
       // Entra sólo si alcanza a salir; si ya no puede frenar sin clavarse, sigue.
       const llega=max(0,raya)/max(.8,q.v),cruza=min(VERDE-12,largo/max(1,min(v0,q.v+1.5))),frena=q.v*q.v/(2*max(.3,raya+.3)),izq=b&&!sigue&&sin(b.a-q.a)<-.3
-      let pasa=corre>0&&(q._yo===1||corre>llega+cruza-LIBRA*.8)&&(queda>0&&(q._yo===1||queda>llega*.6+min(6,cruza*.2))||izq&&queda===-.5)
+      let pasa=corre>0&&(q._yo===1||corre>llega+cruza-LIBRA*.3)&&(queda>0&&(q._yo===1||queda>llega*.6+min(6,cruza*.2))||izq&&queda===-.5)
       // Nadie cruza dejando atrás a quien lo guía.
       if(!guia&&g.vivo&&g._v===v&&g._e===e&&g._g===0&&g._yo===0&&(g._s-q._s)*e<h.b-h.a&&g._h===q._h)pasa=false
       if(b&&!sigue&&une){
@@ -573,6 +574,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
       q._yo=pasa&&raya<1?1:0
      }
      if(b&&!sigue&&q._g===0){
+      if(dc<26)W=min(W,anchoEn(b.v,b.s)) // si sigue más angosto, se acomodan antes de llegar
       const cd=cos(b.a-q.a),U=cd<-.9,izq=sin(b.a-q.a)<0
       // Se acomoda antes de girar: a la derecha o hacia el centro; en la punta deja lugar para dar la vuelta.
       if(abs(cd)<.86&&dc<45)pu=izq?min(pu,W*.42):max(pu,W*.68)
@@ -611,7 +613,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // Orillarse un rato: a tomar algo, a descansar.
   if(guia&&q._g===0){
    q._as-=dt
-   if(q._pa===0&&q._as<0){const h=H[q._h],o=H[q._h-e];if((!h||(e>0?h.a-q._s:q._s-h.b)>22)&&(!o||(e>0?q._s-o.b:o.a-q._s)>12)){q._pa=1;q._rt=entre(14,55)}else q._as=8}
+   if(q._pa===0&&q._as<0){const h=H[q._h],o=H[q._h-e];if((!h||(e>0?h.a-q._s:q._s-h.b)>22)&&(!o||(e>0?q._s-o.b:o.a-q._s)>10+q._n*2.5)){q._pa=1;q._rt=entre(14,55)}else q._as=8}
    if(q._pa===1&&caja&&q._ry<7){q._pa=0;q._as=8}
    if(q._pa===1){pu=W-q._r-.06;v0=min(v0,abs(q._u-pu)<.35?0:1.8+abs(q._u-pu));if(q.v<.06){q._pa=2;q.gesto=q._f<3||q._f===6?'toma':'descansa'}}
    else if(q._pa===2){pu=q._u;v0=0;q._rt-=dt;if(q._rt<0){let libre=true;for(let i=0;i<n;i++)if(ND[i]<.5&&ND[i]>-13&&NV[i]>1&&abs(NL[i])<1.1&&-ND[i]<NV[i]*2.2)libre=false;if(libre){q._pa=0;q._as=entre(240,1200);q.gesto=''}}}
