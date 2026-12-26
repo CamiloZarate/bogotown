@@ -172,8 +172,9 @@ export function crearMovilidad(trafico,estacionados){
   }
   // Ciclovía: con la gente cruzando manda el guardián, también para las emergencias.
   if(cierre.pasos){
-   const d=esperaPaso(q.x,q.z,u,v,largo)
-   if(d<Infinity){q.hastaRojo=min(q.hastaRojo,max(0,d));tope=min(tope,aproximacion(max(0,d)))}
+   // Quien ya no alcanza a frenar termina de pasar: el aviso llega unos segundos antes que la gente.
+   const d=esperaPaso(q.x,q.z,u,v,largo),vel=max(0,r?.v??q.marcha??0)
+   if(d<Infinity&&d+.4>=vel*vel/7){q.hastaRojo=min(q.hastaRojo,max(0,d));tope=min(tope,aproximacion(max(0,d)))}
   }
   // El piloto puede terminar fuera del carril en que quedó la montura.
   // Dejar margen para que se incorpore y no iniciar maniobras de empuje.
