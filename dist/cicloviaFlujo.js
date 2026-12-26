@@ -523,10 +523,10 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   return true
  }
  // Y sólo si todos los que vienen, por delante y por detrás, alcanzan a frenar sin apuro antes de su medio círculo.
- function hayCampo(q){
-  const R=q._u;if(jug.hay){const tx=sin(q.a),tz=-cos(q.a),dx=jug.x-q.x,dz=jug.z-q.z,ad=dx*tx+dz*tz,la=-dx*tz+dz*tx;if(ad>-q._hl-.6&&ad<R+1.4&&la>-2*R-.9&&la<1)return false}
+ function hayCampo(q,k){
+  const R=max(q._u,q._hl+.15);if(jug.hay){const tx=sin(q.a),tz=-cos(q.a),dx=jug.x-q.x,dz=jug.z-q.z,ad=dx*tx+dz*tz,la=-dx*tz+dz*tx;if(ad>-q._hl-.6&&ad<R+1.4&&la>-2*R-.9&&la<1)return false}
   for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._g===2||o._u>R+.58)continue
-   const x=(q._s-o._s)*o._e,nece=o.v*o.v/4+o.v*.4
+   const x=(q._s-o._s)*o._e,nece=(o.v*o.v/4+o.v*.4)*k
    if(o._e===q._e){if(x>0&&x-o._hl-(o.v<.3?q._hl+.03:.95)<nece)return false}
    else if(x>-(o._hl+q._hl+.6)&&x-R-o._hl-.6<nece)return false}
   return true
@@ -661,17 +661,19 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    dentro=adentro=true;const falta=(q._sP-q._s)*e;v0=min(v0,sqrt(q._gv*q._gv+1.7*max(0,falta)))
    if(falta<=0){curva(q,q._br,q._s);q._g=2;q._vu=null}
   }else v0=min(v0,max(q._gv,1.2))
-  // Con niños: la vuelta antes del cruce, cuando no viene nadie. De ahí no pasan.
+  // Con niños: la vuelta antes del cruce. El adulto la da apenas ve campo en los últimos 70 m, y los suyos con él; si no hay cómo,
+  // esperan orillados al final. De ahí no pasan.
   q._ga=false
   if(q._cr&&q._g===0){
-   const falta=e>0?q._nb-q._s:q._s-q._na,yaVolvio=!guia&&g.vivo&&g._v===v&&g._e===-e
-   if(falta<34||yaVolvio){
-    pu=W-q._r-.06;const f=yaVolvio?min(falta,1):falta
-    v0=min(v0,sqrt(.9*.9+1.5*max(0,f-.8)));tope=min(tope,max(0,falta))
-    if(f<1.6&&q._u>.45){
-     q._ga=true;if(!q.gesto&&q._can>1)q.gesto=q._i&1?'descansa':'toma'
-     const b=v.vuelta;b.v=v;b.s=q._s;b.dir=-e;b.a=atan2(-tx,tz);curva(q,b)
-     if(solo(q)&&hayCampo(q)){q._g=2;q._sP=q._s;q.gesto='';q._go=v;q._vu=null;q._sal=-1;q._can=0}else q._can+=dt
+   const falta=e>0?q._nb-q._s:q._s-q._na,va=!guia&&g.vivo&&g._v===v&&(g._g===2&&g._go===g._ge||g._g!==2&&g._e===-e)
+   if(falta<70||va){
+    const fin=falta<30,quiere=va||fin&&falta<1.6||guia&&(e>0?q._s-q._na:q._nb-q._s)>30&&q._pa===0
+    pu=max(pu,min(1.3,W-q._r-.06));if(fin){pu=W-q._r-.06;v0=min(v0,sqrt(.9*.9+1.5*max(0,falta-.8)));tope=min(tope,max(0,falta))}
+    if(va)v0=min(v0,1.2)
+    if(quiere&&(q._u>.85||q.quieto>8)){
+     q._ga=fin&&falta<1.6;if(q._ga&&!q.gesto&&q._can>1)q.gesto=q._i&1?'descansa':'toma'
+     const b=v.vuelta;b.v=v;b.s=q._s;b.dir=-e;b.a=atan2(-tx,tz)
+     if(solo(q)&&hayCampo(q,va?.4:q._can>12?.55:1)){curva(q,b);q._g=2;q._sP=q._s;q.gesto='';q._go=v;q._vu=null;q._sal=-1;q._can=0}else if(q._ga||va)q._can+=dt
     }
    }
   }
@@ -726,7 +728,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   if(q._g===0)for(let j=0;j<F.n;j++){
    const o=A[j];if(!o.vivo||o===q||o._v!==v&&o._go!==v)continue
    if(o._g!==2||o._go!==v||o._ge!==v||o._vu!==null)continue
-   const x=(o._sP-q._s)*e,R=o._u0,mismo=e===-o._gd;if(x<-1||x>30||q._u>R+.58)continue
+   const x=(o._sP-q._s)*e,R=max(o._u0,o._hl+.15),mismo=e===-o._gd;if(x<-1||x>30||q._u>R+.58)continue
    if(mismo){if(o._q<o._gl*.6&&x>0)frenar(max(.05,x-q._hl-.95),0,.2)}
    else if(x-R-q._hl>-.4)frenar(max(.05,x-R-q._hl-.55),0,.2)
   }
