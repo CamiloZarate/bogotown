@@ -497,6 +497,7 @@ function accesible(e){
  return true
 }
 function alarma(x,z){
+ ciclo.susto(x,z)
  let oido=alarmaPeatones(x,z)
  if(ambulantes.alarmar(x,z))oido=true
  if(piso.terminal.alarma(x,z,altura(p.x,p.z)+piso.offset))oido=true
@@ -534,8 +535,11 @@ const claveCiclovia='bogotown.ciclovia'
 let modoCiclovia='real'
 try{const v=localStorage.getItem(claveCiclovia);if(v==='siempre'||v==='no')modoCiclovia=v}catch{}
 if(opciones.has('ciclovia'))modoCiclovia=opciones.get('ciclovia')==='0'?'no':'siempre'
-const ciclo=crearCiclovia({T,scene,camera,altura,telefono,circuitos:circuitosCerrados,modo:modoCiclovia,alCambiar:abierta=>{
- if(modoCiclovia==='real')say(abierta?tr('Hoy hay ciclovía hasta las 2 de la tarde'):tr('Se acabó la ciclovía por hoy'))
+const ciclo=crearCiclovia({T,scene,camera,altura,telefono,circuitos:circuitosCerrados,modo:modoCiclovia,
+ armado:()=>jugador.estado.arma>0||ley.estrellas>0,motores:l=>red.motores(l),alCambiar:abierta=>{
+ if(modoCiclovia!=='real')return
+ const avisar=()=>cargaInicial.hidden?say(abierta?tr('Hoy hay ciclovía hasta las 2 de la tarde'):tr('Se acabó la ciclovía por hoy')):setTimeout(avisar,900)
+ avisar()
 }})
 const ruidos=sonidos({mobile,piso,distanciaCalle:(x,z)=>calleCercana(x,z)[0],contexto:()=>puedeSonar()?ac:null,oyente:()=>({x:p.x,z:p.z,a:p.a+(p.aim||0)})})
 // Nada suena antes del primer toque: se baja al entrar, no mientras se espera.
@@ -1251,7 +1255,8 @@ function tick(now){
   coches.actualizar(dt,p,entorno,!cargaInicial.hidden)
   ambulantes.actualizar(dt,p,entorno,now)
   jauria.actualizar(dt,p)
-  if(cargaInicial.hidden)ciclo.actualizar(dt,p,!!p.seat?.avion)
+  // En computador se prepara mientras carga: al entrar, la calle ya está cerrada.
+  if(!telefono||cargaInicial.hidden)ciclo.actualizar(dt,p,!!p.seat?.avion)
   deporte.actualizar(dt,p,entorno)
   }
   actualizarTramos(p,now)

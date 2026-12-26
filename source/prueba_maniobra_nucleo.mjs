@@ -1,3 +1,4 @@
+import {cierre as calzadas,tocaSolido,esperaPaso} from '../dist/calzadaCerrada.js'
 import {murosSector,pasarPorPatio} from '../dist/sedes.js'
 import {idEstacion,obstaculosEstacion} from '../dist/estacion69.js'
 import {obstaculosObras} from '../dist/obras.js'
@@ -37,7 +38,7 @@ function simular(r,{estrecho=false,cerrar=false,fila=false}={}){
  const fijo={...q,z:q.z-15,t:undefined,marcha:0}
  cars.push(fijo)
  if(fila)for(const hueco of [6.5,13])traffic.push({...fijo,desplazado:true,z:fijo.z-hueco})
- const vacio=()=>{},deps={murosSector,pasarPorPatio,idEstacion,obstaculosEstacion,obstaculosObras,obstaculosMetro,excavado,offsetPaso,permitePaso,cars,traffic,carriles,hueco94,offset94,permite94,walls:[],obstacles:[],
+ const vacio=()=>{},deps={cierre:calzadas,tocaSolido,esperaPaso,murosSector,pasarPorPatio,idEstacion,obstaculosEstacion,obstaculosObras,obstaculosMetro,excavado,offsetPaso,permitePaso,cars,traffic,carriles,hueco94,offset94,permite94,walls:[],obstacles:[],
   obstaculosEje93:vacio,obstaculosTorres:vacio,obstaculosNoroccidente:vacio,
   obstaculosAndino:vacio,obstaculosUnilago:vacio,obstaculosParque:vacio}
  const {registrar,cabeAuto}=new Function(...Object.keys(deps),carretera+mapa+'\nreturn {registrar,cabeAuto}')(...Object.values(deps))
