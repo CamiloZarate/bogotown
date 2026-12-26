@@ -122,9 +122,9 @@ function lugar(l,s,d){
  O[0]=a*h0+m*h1+b*h2+n*h3-tz*d+tx*fuera;O[1]=c*h0+o*h1+e*h2+q*h3+tx*d+tz*fuera;O[2]=tx;O[3]=tz
 }
 function proyectar(l,x,z){
- let m=1e18,k=0
- for(let i=0;i<l.N;i+=4){const a=l.x[i]-x,b=l.z[i]-z,q=a*a+b*b;if(q<m){m=q;k=i}}
- for(let i=max(0,k-4),e=min(l.N-1,k+4);i<=e;i++){const a=l.x[i]-x,b=l.z[i]-z,q=a*a+b*b;if(q<m){m=q;k=i}}
+ // A saltos: si aquí está a d metros y el mejor a m, nada mejora antes de d−m metros de vía.
+ let m=1e9,k=0
+ for(let i=0;i<l.N;){const d=hypot(l.x[i]-x,l.z[i]-z);if(d<m){m=d;k=i}i+=max(1,(d-m)/(l.H*1.01)|0)}
  let s=k*l.H
  for(let j=0;j<3;j++){lugar(l,s,0);s=topa(s+(x-O[0])*O[2]+(z-O[1])*O[3],0,l.L)}
  lugar(l,s,0);O[4]=s;O[5]=-(x-O[0])*O[3]+(z-O[1])*O[2];O[6]=hypot(x-O[0],z-O[1])
@@ -146,13 +146,17 @@ function nudos(vias){
  }
  for(let i=0;i<vias.length;i++)for(let j=i+1;j<vias.length;j++){
   const v=vias[i],w=vias[j];if(v.x0>w.x1||v.x1<w.x0||v.z0>w.z1||v.z1<w.z0)continue
-  for(let a=0;a<v.N-1;a+=4){const a2=min(v.N-1,a+4),ax=v.x[a],az=v.z[a],bx=v.x[a2]-ax,bz=v.z[a2]-az;if(max(ax,ax+bx)<w.x0||min(ax,ax+bx)>w.x1||max(az,az+bz)<w.z0||min(az,az+bz)>w.z1)continue
-   for(let b=0;b<w.N-1;b+=4){const b2=min(w.N-1,b+4),cx=w.x[b],cz=w.z[b];if(abs(cx-ax)>20||abs(cz-az)>20)continue
-    const dx=w.x[b2]-cx,dz=w.z[b2]-cz,q=bx*dz-bz*dx;if(abs(q)<1e-9)continue
+  for(let a=0;a<v.N-1;){const a2=min(v.N-1,a+4),ax=v.x[a],az=v.z[a],bx=v.x[a2]-ax,bz=v.z[a2]-az
+   const lejos=max(w.x0-ax,ax-w.x1,w.z0-az,az-w.z1);if(lejos>10){a+=max(1,(lejos-9)/v.H|0);continue}
+   for(let b=0;b<w.N-1;){const b2=min(w.N-1,b+4),cx=w.x[b],cz=w.z[b],di=hypot(cx-ax,cz-az);if(di>20){b+=max(1,(di-18)/w.H|0);continue}
+    const dx=w.x[b2]-cx,dz=w.z[b2]-cz,q=bx*dz-bz*dx,b0=b;b+=4
+    if(abs(q)<1e-9)continue
     const t=((cx-ax)*dz-(cz-az)*dx)/q,r=((cx-ax)*bz-(cz-az)*bx)/q
-    if(t>=0&&t<1&&r>=0&&r<1&&abs(q)/(hypot(bx,bz)*hypot(dx,dz))>.3){const sv=(a+t*(a2-a))*v.H,sw=(b+r*(b2-b))*w.H;if(aOtroNivel(v,sv)||aOtroNivel(w,sw)||abs(nivelEn(v,sv)-nivelEn(w,sw))>1.5)continue
+    if(t>=0&&t<1&&r>=0&&r<1&&abs(q)/(hypot(bx,bz)*hypot(dx,dz))>.3){const sv=(a+t*(a2-a))*v.H,sw=(b0+r*(b2-b0))*w.H;if(aOtroNivel(v,sv)||aOtroNivel(w,sw)||abs(nivelEn(v,sv)-nivelEn(w,sw))>1.5)continue
      const n=cerca(ax+t*bx,az+t*bz,26);pone(n,v,sv);pone(n,w,sw)}
-   }}
+   }
+   a+=4
+  }
  }
  for(const n of J){
   // Corrientes: dos brazos enfrentados comparten turno. Con dos brazos no hay nada que turnar.
@@ -174,7 +178,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   _h:0,_sal:-1,_nudo:null,_g:0,_q:.1,_gl:.1,_ge:null,_go:null,_gd:1,_gS:.1,_gU:.1,_gv:.1,x0:.1,z0:.1,x1:.1,z1:.1,x2:.1,z2:.1,x3:.1,z3:.1,
   _de:.1,_re:0,_rt:.1,_gt:.1,_pb:.1,_ac:.1,_ze:.1,_bl:.1,_pa:.1,_as:.1,_yo:.1,_can:.1,_u0:.1})
  const A=Array.from({length:cupo},(_,i)=>nuevo(i)),C=PLANTILLAS.map(()=>0)
- let vias=[],J=[],t=0,grupos=0,yaVentana=0,L=0,meta=0,nr=0
+ let vias=[],J=[],t=0,grupos=0,yaVentana=0,llegada=0,L=0,meta=0,nr=0
  const guardadas=new Map(),RV=[],RS=new Float32Array(600),RQ=new Float32Array(600),RG=new Int16Array(600)
  // Vecinos del que se está moviendo: adelante, a la derecha, velocidad en mi rumbo y lateral, tamaño e índice (−1 jugador, −2 objeto).
  const M=cupo+24,ND=new Float64Array(M),NL=new Float64Array(M),NV=new Float64Array(M),NW=new Float64Array(M),NM=new Float64Array(M),NH=new Float64Array(M),NR=new Float64Array(M),NI=new Int16Array(M)
@@ -224,7 +228,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  // ---- aparecer: sólo lejos o a espaldas; al llegar de golpe (o al abrir), toda la calle de una vez salvo alrededor del jugador
  function nacer(golpe){
   let vivos=0;C.fill(0);for(const q of A)if(q.vivo){vivos++;C[q._pl]++}
-  let intentos=golpe?cupo*7:3
+  let intentos=golpe?48:3
   while(vivos<meta&&intentos-->0&&nr){
    let k=rnd()*nr|0,ok=false
    for(let j=0;j<6&&!ok;j++){k=rnd()*nr|0;const d=RQ[k];if(golpe)ok=d>16;else{const v=RV[k],i=round(RS[k]/v.H),de=(v.x[i]-jug.x)*jug.fx+(v.z[i]-jug.z)*jug.fz;ok=d>R*.86||(d>85&&de<-.35*d)}}
@@ -248,7 +252,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // Todos caben y nadie queda sobre un cruce, un nudo ni encima de otro.
   for(const x of m){const sx=s-sen*x[2];if(sx<4||sx>v.L-4)return 0
    const ux=min(anchoEn(v,sx)-.25,u+x[3])
-   for(const h of v.hitos)if(abs(h.s-sx)<h.semi+3)return 0
+   for(const h of v.hitos)if(abs(h.s-sx)<h.semi+3+((h.s-sx)*sen>0?cr*cr*.36:0))return 0
    lugar(v,sx,sen*ux);const f=FORMA[x[0]]
    for(const q of A)if(q.vivo){const a=q.x-O[0],b=q.z-O[1],rq=a*a+b*b;if(rq<900){const ad=(a*O[2]+b*O[3])*sen,la=(-a*O[3]+b*O[2])*sen,j=q._e*(q._v===v?1:0)
      if(rq<6||abs(la)<f[1]+q._r+.25&&(ad>0?ad<f[0]+q._hl+1+max(0,cr-q.v*(q._v===v&&q._e===sen?1:0))*2.2+cr*.4:-ad<f[0]+q._hl+1+max(0,q.v-cr)*2.2+q.v*.4))return 0}}
@@ -599,7 +603,8 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   }
   jug.nv=0;for(const v of vias)if(jug.nv<3&&jug.x>v.x0-12&&jug.x<v.x1+12&&jug.z>v.z0-12&&jug.z<v.z1+12){proyectar(v,jug.x,jug.z);if(O[6]<12){jug.v[jug.nv]=v;jug.s[jug.nv]=O[4];jug.d[jug.nv++]=O[5]}}
   if(golpe)for(const q of A)q.vivo=false
-  contar();nacer(golpe);contar()
+  // Al llegar de golpe se puebla la calle en unos pocos cuadros, para no trancar ninguno.
+  if(golpe)llegada=16;contar();nacer(llegada>0);if(llegada>0&&nr)llegada--;contar()
   for(let k=0;k<pasos;k++){t+=h;for(let i=0;i<F.n;i++)if(A[i].vivo)mover(A[i],h)}
   F.reloj=t
   // Se van donde ya no se ven: pasado el borde, y el grupo completo.
