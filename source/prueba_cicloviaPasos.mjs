@@ -17,5 +17,12 @@ for(const v0 of [4,9,14])for(const largo of [2.3,5.6]){
 }
 cruce.pare=false
 assert.equal(esperaPaso(-40,0,1,0,2.3),Infinity,'con PARE para la gente, pasan los carros')
+// Paso abierto a los carros, pero con una fila quieta al otro lado: espera antes de la franja y sigue cuando se despeja.
+const fila={x:7,z:0,a:Math.PI/2,marcha:0,contorno:{largo:2.3,ancho:1,centro:0},obj:{visible:true}}
+const M=crearMovilidad([fila],[]);M.cruces.length=0
+const q={x:-40,z:0,a:Math.PI/2,marcha:9,contorno:{largo:2.3,ancho:1,centro:0}}
+let v=9;const andar=s=>{for(let t=0;t<s;t+=1/60){const tope=M.regular(q);v=Math.max(Math.min(v+3/60,Math.min(9,tope)),v-7/60);q.marcha=v;q.x+=Math.min(v/60,q.hastaRojo)}}
+andar(12);assert.ok(q.x+2.3<-3.2&&v<.1,'no se mete si no cabe al otro lado: '+q.x.toFixed(1))
+fila.x=40;andar(5);assert.ok(q.x>8,'arranca cuando se despeja: '+q.x.toFixed(1))
 cerrarCalzadas(null);assert.equal(cierre.pasos,null)
 console.log('Pasos de la ciclovía: los motores esperan a la gente y nadie más se detiene')

@@ -14,12 +14,15 @@ export function tocaSolido(x,z,r){
  return false
 }
 // Metros desde el morro (a `largo` del centro) hasta donde debe parar un motor con rumbo (u,v). Infinity si nadie cruza.
-export function esperaPaso(x,z,u,v,largo){
+// Con `todos` mide también los cruces abiertos a los carros. `hallado.paso` es el cruce medido.
+export const hallado={paso:null}
+export function esperaPaso(x,z,u,v,largo,todos=false){
  let d=Infinity
+ hallado.paso=null
  if(cierre.pasos)for(const c of cierre.pasos){
-  if(!c.pare||Math.abs(u*c.u+v*c.v)>.64)continue
+  if(!c.pare&&!todos||Math.abs(u*c.u+v*c.v)>.64)continue
   const dx=c.x-x,dz=c.z-z,f=dx*u+dz*v-c.medio-2.2-largo
-  if(f>-.55&&f<55&&f<d&&Math.abs(dx*v-dz*u)<c.semi)d=f
+  if(f>-.55&&f<55&&f<d&&Math.abs(dx*v-dz*u)<c.semi){d=f;hallado.paso=c}
  }
  return d
 }
