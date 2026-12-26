@@ -221,7 +221,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // Interno: vía, sentido, lateral propio (0 centro, + derecha), velocidades y metas.
   _i:i,_v:null,_e:1,_u:.1,_w:.1,_m:.1,_c:.1,_p:.1,_f:0,_hl:.1,_r:.1,_am:.1,_b:.1,_wl:.1,_al:.1,_s0:.1,_t:.1,_gs:.1,_gu:.1,_n:1,_pl:0,
   _h:0,_sal:-1,_nudo:null,_g:0,_q:.1,_gl:.1,_ge:null,_go:null,_gd:1,_gS:.1,_gU:.1,_gv:.1,x0:.1,z0:.1,x1:.1,z1:.1,x2:.1,z2:.1,x3:.1,z3:.1,
-  _de:.1,_re:0,_rt:.1,_gt:.1,_pb:.1,_ac:.1,_ze:.1,_bl:.1,_pa:.1,_as:.1,_yo:.1,_can:.1,_u0:.1,_sP:.1,_br:null,_v0:.1,_lw:.1,_wd:.1,_dp:.1,_nj:0,_j:new Int16Array(16),_vu:null,_pn:null,_ld:.1,_ry:.1,_cr:0,_na:.1,_nb:.1})
+  _de:.1,_re:0,_rt:.1,_gt:.1,_pb:.1,_ac:.1,_ze:.1,_bl:.1,_pa:.1,_as:.1,_yo:.1,_can:.1,_u0:.1,_sP:.1,_br:null,_v0:.1,_lw:.1,_wd:.1,_dp:.1,_nj:0,_j:new Int16Array(16),_vu:null,_pn:null,_ld:.1,_ry:.1,_cr:0,_na:.1,_nb:.1,_ga:false})
  const A=Array.from({length:cupo},(_,i)=>nuevo(i)),C=PLANTILLAS.map(()=>0)
  // La gente se reparte donde se ve: hasta R por delante de la cámara y hasta 0,58 R por detrás.
  const alcance=(dx,dz,d)=>dx*jug.fx+dz*jug.fz<-.34*d?R*.58:R
@@ -516,18 +516,18 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  function solo(q){
   for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||(o.x-q.x)**2+(o.z-q.z)**2>49)continue
    if(o._g===2){if(o._go===q._v&&o._q<o._gl*.85)return false;continue}
-   if(o._v!==q._v)continue
-   const ad=(o._s-q._s)*q._e,la=o._e*o._u*q._e-q._u // a la izquierda, negativo
-   if(ad>-q._hl-o._hl&&ad<q._u+o._hl+1.1&&la<.7&&la>-2*q._u-.9)return false
+   if(o._v!==q._v||o._e!==q._e)continue
+   const ad=(o._s-q._s)*q._e,la=o._u-q._u // a la izquierda, negativo
+   const ju=q._hl+o._hl;if(ad>-ju&&ad<q._u+o._hl+1.1&&la>-2*q._u-.9&&la<(ad<ju?0:.7))return false // de los que van a la par, sale primero el de la izquierda
   }
   return true
  }
  // Y sólo si todos los que vienen, por delante y por detrás, alcanzan a frenar sin apuro antes de su medio círculo.
  function hayCampo(q){
   const R=q._u;if(jug.hay&&(jug.x-q.x)**2+(jug.z-q.z)**2<(R*2+2)**2)return false
-  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._g===2||o._u>R+.75)continue
+  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._g===2||o._u>R+.58)continue
    const x=(q._s-o._s)*o._e,nece=o.v*o.v/4+o.v*.4
-   if(o._e===q._e){if(x>0&&x-o._hl-.95<nece)return false}
+   if(o._e===q._e){if(x>0&&x-o._hl-(o.v<.3?q._hl+.03:.95)<nece)return false}
    else if(x>-(o._hl+q._hl+.6)&&x-R-o._hl-.6<nece)return false}
   return true
  }
@@ -625,8 +625,8 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
       // Entra sólo si alcanza a salir; si ya no puede frenar sin clavarse, sigue.
       const llega=max(0,raya)/max(.8,q.v),vc=max(1,v0),cruza=min(VERDE-12,largo/vc+max(0,vc-q.v)/(1.6*q._am)),frena=q.v*q.v/(2*max(.3,raya+.3)),izq=b&&!sigue&&sin(b.a-q.a)<-.3
       let pasa=corre>0&&(q._yo===1||corre>llega+cruza-LIBRA*.3)&&(queda>0&&(q._yo===1||queda>llega*.6+min(6,cruza*.2))||izq&&queda===-.5)
-      // Nadie cruza dejando atrás a quien lo guía.
-      if(!guia&&g.vivo&&g._v===v&&g._e===e&&g._g===0&&g._yo===0&&(g._s-q._s)*e<h.b-h.a&&g._h===q._h)pasa=false
+      // Un perro no cruza sin su dueño.
+      if(q._f===8&&g.vivo&&g._v===v&&g._e===e&&g._g===0&&g._yo===0&&(g._s-q._s)*e<h.b-h.a&&g._h===q._h)pasa=false
       if(b&&!sigue&&une){
        // El que gira en una unión sale de la raya cuando ve libre todo el camino. Si se cansa de esperar, sigue derecho.
        if(pasa&&raya<1.2+q.v*.5){
@@ -662,12 +662,14 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    if(falta<=0){curva(q,q._br,q._s);q._g=2;q._vu=null}
   }else v0=min(v0,max(q._gv,1.2))
   // Con niños: la vuelta antes del cruce, cuando no viene nadie. De ahí no pasan.
+  q._ga=false
   if(q._cr&&q._g===0){
    const falta=e>0?q._nb-q._s:q._s-q._na,yaVolvio=!guia&&g.vivo&&g._v===v&&g._e===-e
    if(falta<34||yaVolvio){
     pu=max(pu,min(W-.6,1.5));const f=yaVolvio?min(falta,1):falta
     v0=min(v0,sqrt(.9*.9+1.5*max(0,f-.8)));tope=min(tope,max(0,falta))
     if(f<1.6&&q._u>.45){
+     q._ga=true
      const b=v.vuelta;b.v=v;b.s=q._s;b.dir=-e;b.a=atan2(-tx,tz);curva(q,b)
      if(solo(q)&&hayCampo(q)){q._g=2;q._sP=q._s;q._go=v;q._vu=null;q._sal=-1;q._can=0}else q._can+=dt
     }
@@ -714,6 +716,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     else{if(q._re===2){q._re=0;if(q.gesto==='mira')q.gesto=''}q._m=c}
    }
   }else if(q.clase==='perro'&&!dentro)q._m=q._p
+  if(tope<.04&&q.v<.3)v0=0 // en la raya se está quieto, no se va corriendo de a poquitos
   // Velocidad: la que quiere, sin comerse al de adelante (modelo del conductor inteligente).
   let acc=v0>.05?q._am*(1-(q.v/v0)**(q.v>v0?2:4)):-1.2
   if(acc<-q._b)acc=-q._b
@@ -721,9 +724,12 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   if(tope<1e8)frenar(tope+.35,0,.3)
   // A quien da la vuelta a mitad de cuadra se le deja terminar: frenan los que vienen detrás por su izquierda y los de frente.
   if(q._g===0)for(let j=0;j<F.n;j++){
-   const o=A[j];if(!o.vivo||o._g!==2||o._go!==v||o._ge!==v||o._vu!==null)continue
-   const x=(o._sP-q._s)*e,R=o._u0,mismo=e===-o._gd;if(x<-1||x>30||q._u>R+.75)continue
-   if(mismo){if(o._q<o._gl*.6&&x>0)frenar(max(.05,x-q._hl-.95),0,.2)}
+   const o=A[j];if(!o.vivo||o===q||o._v!==v&&o._go!==v)continue
+   // Quien lleva 6 s esperando para dar la vuelta con sus niños saca la mano, y le abren campo.
+   const pide=o._ga&&o._g===0&&o._can>6;if(!pide&&(o._g!==2||o._go!==v||o._ge!==v||o._vu!==null))continue
+   const x=((pide?o._s:o._sP)-q._s)*e,R=pide?o._u:o._u0,mismo=e===(pide?o._e:-o._gd);if(pide&&(x-(mismo?0:R)-q._hl-.9<q.v*q.v/3.2+q.v*.3||q._cr))continue
+   if(x<-1||x>30||q._u>R+.58)continue
+   if(mismo){if((pide||o._q<o._gl*.6)&&x>0)frenar(max(.05,x-q._hl-.95),0,.2)}
    else if(x-R-q._hl>-.4)frenar(max(.05,x-R-q._hl-.55),0,.2)
   }
   for(let i=0;i<n;i++){
@@ -774,7 +780,8 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    bez(q,qq/q._gl);const c=1/(hypot(O[2],O[3])||1);x=O[0]-O[3]*c*(q._ld+vv);z=O[1]+O[2]*c*(q._ld+vv);a=atan2(O[2],-O[3])
   }else{
    lugar(v,s,e*u);const bx=O[0],bz=O[1];lugar(v,s+e*.4,e*u);const g=max(.3,hypot(O[0]-bx,O[1]-bz)/.4),wl=q._w,av=sqrt(max(0,((q.v+nv)/2)**2-wl*wl*.9))
-   s=topa(s+e*av*dt/g,.01,v.L-.01);const lim=anchoDe(v,s,e)-q._r+.02;if(!(wl>0&&u>lim-.05))u+=wl*dt;if(u>lim)u=max(lim,u-.5*dt)
+   s=topa(s+e*av*dt/g,.01,v.L-.01);if(q._cr)s=e>0?min(s,max(q._s,q._nb+.8)):max(s,min(q._s,q._na-.8)) // un niño no pasa de su pedazo, pase lo que pase
+   const lim=anchoDe(v,s,e)-q._r+.02;if(!(wl>0&&u>lim-.05))u+=wl*dt;if(u>lim)u=max(lim,u-.5*dt)
    lugar(v,s,e*(u+vv));x=O[0];z=O[1];const r=atan2(O[2]*e,-O[3]*e),ob=r+atan2(wl,max(.55,av))*topa(nv/.6,0,1);a=ob
   }
   // El cuerpo gira con la curva, con su propia pesadez.
@@ -797,7 +804,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  function choca(q,x,z,a,ax,az,aa){
   for(let k=0;k<q._nj;k++){const o=A[q._j[k]];if(!o.vivo)continue;const dx=o.x-x,dz=o.z-z;if(dx>2||dx<-2||dz>2||dz<-2)continue
-   const ap=q._g===2&&q._bl>6||o._g===2&&o._bl>6||(q._f===8||o._f===8)&&o.lider===q.lider?.55:q._g===2&&o._g===2&&o._go===q._go&&o._ge===q._ge&&o._q/o._gl<q._q/q._gl?.75:1,d=toca(x,z,a,q._hl,q._r*ap,o);if(d<.004&&d<toca(ax,az,aa,q._hl,q._r*ap,o)-1e-7)return true}
+   const ap=q._g===2&&q._bl>6||o._g===2&&o._bl>6||(q._f===8||o._f===8)&&o.lider===q.lider?.55:q._g===2&&o._g===2&&o._go===q._go&&o._ge===q._ge&&o._q/o._gl<q._q/q._gl||q._cr&&q._g===2&&q._ge===q._go&&q._q<q._gl*.3?.78:1,d=toca(x,z,a,q._hl,q._r*ap,o);if(d<.004&&d<toca(ax,az,aa,q._hl,q._r*ap,o)-1e-7)return true}
   return false
  }
  // ---- cada cuadro
@@ -828,7 +835,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    if(jug.peligro>0&&hypot(q.x-jug.x,q.z-jug.z)<47){const g=q.lider;for(let k=g;k<F.n;k++)if(A[k].lider===g)A[k].vivo=false;continue}
    if(q.lider!==i)continue
    const d=hypot(q.x-jug.x,q.z-jug.z),espalda=(q.x-jug.x)*jug.fx+(q.z-jug.z)*jug.fz<-.3*d
-   if(d>alcance(q.x-jug.x,q.z-jug.z,d)*1.07||q._bl>25&&d>70&&espalda||jug.peligro>0&&d<60&&espalda){if(q._bl>25)cuenta.atascos++;for(let k=i;k<F.n;k++)if(A[k].lider===i)A[k].vivo=false}}
+   if(d>alcance(q.x-jug.x,q.z-jug.z,d)*1.07||(q._bl>25||q._can>30&&q._cr)&&d>(espalda?35:90)||jug.peligro>0&&d<60&&espalda){if(q._bl>25)cuenta.atascos++;for(let k=i;k<F.n;k++)if(A[k].lider===i)A[k].vivo=false}}
   contar()
  }
  function contar(){let n=0;for(let i=0;i<cupo;i++)if(A[i].vivo)n=i+1;F.n=n}

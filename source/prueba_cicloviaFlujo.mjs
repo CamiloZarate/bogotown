@@ -75,8 +75,8 @@ function ninos(lineas){
  const crio=q=>q.clase==='biciNino'||q.clase==='biciSilla',P=[{x:0,z:0}],j={x:1.8,z:300,a:0},F=flujo({lineas,semilla:3,cupo:140}),cruce=regulados(lineas[0]).at(-1).c
  let vistos=0,pasadas=0,cerca=1e9
  for(let i=0;i<300;i++)F.avanzar(1/30,j)
- // 198 pasadas de un carro: por la línea y por el cruce, en los dos sentidos.
- for(let k=0;k<33;k++)for(const v of [8,22,30])for(const porCruce of [false,true]){
+ // Pasadas de un carro (198 en la larga): por la línea y por el cruce, en los dos sentidos.
+ for(let k=0;k<(larga?33:1);k++)for(const v of [8,22,30])for(const porCruce of [false,true]){
   pasadas++;const s=k%2?1:-1,of=(k%11-5)*.6
   for(let t=-150/v;t<150/v;t+=1/30){
    P[0].x=porCruce?s*v*t:of;P[0].z=porCruce?cruce.z+of:300+s*v*t;F.avanzar(1/30,j,false,P)
@@ -84,10 +84,10 @@ function ninos(lineas){
   }
   for(let i=0;i<120;i++)F.avanzar(1/30,j,false,null)
  }
- assert.equal(pasadas,198);assert(cerca>=80,'un niño a '+cerca+' m de un carro')
+ assert.equal(pasadas,larga?198:6);assert(cerca>=80,'un niño a '+cerca+' m de un carro')
  // Cinco minutos sin peligros: ninguno dentro de un cruce con carros ni a menos de 10 m de su borde.
  let borde=1e9,cuadros=0
- for(let i=0;i<9000;i++){F.avanzar(1/30,j);for(const q of F.actores)if(q.vivo&&crio(q)){cuadros++;for(const l of lineas)for(const g of regulados(l))if(l.id==='a')borde=min(borde,hypot(max(0,abs(q.x)-3.6),max(0,600-g.hasta-q.z,q.z-600+g.desde)))}}
+ for(let i=0;i<(larga?9000:1500);i++){F.avanzar(1/30,j);for(const q of F.actores)if(q.vivo&&crio(q)){cuadros++;for(const l of lineas)for(const g of regulados(l))if(l.id==='a')borde=min(borde,hypot(max(0,abs(q.x)-3.6),max(0,600-g.hasta-q.z,q.z-600+g.desde)))}}
  console.log(`niños: ${pasadas} pasadas, el más cercano a ${cerca.toFixed(0)} m (${vistos} vistos); el más cercano a un cruce, a ${borde.toFixed(1)} m (${cuadros} vistos)`)
  assert(vistos>500&&cuadros>500,'no hay niños que medir');assert(borde>=10,'un niño a '+borde+' m de un cruce')
 }
