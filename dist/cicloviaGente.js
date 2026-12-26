@@ -1,0 +1,320 @@
+// La gente de la ciclovía: ciclistas, corredores, caminantes, patinadores, niños y perros. Todos salen de una sola tabla de
+// puntos (calle/ciclovia.bin, source/personas/ciclovia.mjs): cada instancia dice en qué punto empieza su malla y qué pose lleva,
+// así que personas distintas se dibujan en la misma llamada. Las poses se calculan al cargar (cicloviaPoses.js).
+// `pintar` recibe los actores de cicloviaFlujo.js y no crea objetos.
+import {esqueleto,ciclista,tallaBici,sentado,aPie,patinador,patineta} from './cicloviaPoses.js'
+const {abs,atan,atan2,cos,floor,hypot,max,min,sin,sqrt,PI}=Math
+const G=PI*2,paso=t=>t<0?0:t>1?1:t*t*(3-2*t),ANCHO=1024,HUESOS=17,POR_FILA=16
+const ceder=()=>globalThis.scheduler?.yield?.()??new Promise(r=>setTimeout(r,0))
+
+async function descargar(){
+ const r=await fetch(new URL('./calle/ciclovia.bin',import.meta.url),{priority:'low'})
+ if(!r.ok)throw Error('ciclovia.bin '+r.status)
+ const d=await r.arrayBuffer()
+ return new Uint8Array(d)[0]===31?new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():d
+}
+const TIPOS={puntos:Uint16Array,giros:Int16Array,caderas:Float32Array,luz:Uint8Array,tinta:Uint8Array}
+export function abrir(datos){
+ const n=new DataView(datos).getUint32(0,true),q=JSON.parse(new TextDecoder().decode(new Uint8Array(datos,4,n)))
+ for(const [k,[o,l]] of Object.entries(q.sitios))q[k]=new TIPOS[k](datos,4+n+o,l/TIPOS[k].BYTES_PER_ELEMENT)
+ return q
+}
+// ---- Ropa y pinturas (sRGB). Colores que se ven un domingo en la Séptima: mucho negro, azul, rojo y verde lima.
+const CAMISETA=[0xc8252c,0x1d4f9e,0xe8e6df,0x20242b,0xd8e23a,0x2a8a57,0xf07a21,0x5b9bd0,0x7b2341,0xe2b51f,0x2c3e63,0xd4567d,0x7d8790,0x18736f,0x5a3f86,0xf2f2ee]
+const PANTALON=[0x1b1d22,0x22262f,0x2a3145,0x3b3f45,0x151517,0x4a4e55,0x26364f,0x57304a]
+const PINTURA=[0x17191d,0xc4202a,0x1a55a8,0xe9e9e6,0x2e7f4f,0xe06a1c,0x6fb2d6,0xd9c326,0x7a7f86,0x7c2a50]
+const CASCO=[0xeeeeea,0x1b1c20,0xc4232b,0x1f5fb4,0xd6e03a,0x8b9096,0xe8e8e4,0x20222a]
+const NINOS=[0xe8447a,0x2a7fd0,0xf2c21c,0x35a85c,0xe4572c,0x8b52b5,0x36b3b8]
+const azar=(v,k)=>{let h=Math.imul(v+k*7919+17,2654435761);h^=h>>>15;h=Math.imul(h,1597334677);return ((h^h>>>13)>>>0)/4294967296}
+const de=(lista,v,k)=>lista[floor(azar(v,k)*lista.length)]
+
+// Todas las poses de una figura. `grupo` nombra la secuencia; cada una son `n` cuadros seguidos.
+export function* secuencias(q,f,e,bicis){
+ const inicio=[0];for(const [,n] of q.pasos)inicio.push(inicio.at(-1)+n)
+ const cuantos=inicio.at(-1),sexo=f.mujer?cuantos:0
+ const pie=(n,correa)=>function*(){const [,c]=q.pasos[n];for(let i=0;i<c;i++){const g=sexo+inicio[n]+i;yield aPie(e,q.giros,g,q.caderas,g,{correa})}}
+ if(f.usos.includes('pie')){yield ['quieto',pie(0)];yield ['camina',pie(1)];yield ['trota',pie(2)];yield ['corre',pie(3)];yield ['correa',pie(1,1)]}
+ for(const [b,p] of Object.entries(bicis))if(f.usos.includes(b)){
+  const k=tallaBici(e,p.anclas),A=p.anclas,vuelta=(n,op)=>function*(){for(let i=0;i<n;i++)yield ciclista(e,A,k,i/n,op)}
+  yield ['bici.'+b,vuelta(24),k];yield ['espera.'+b,vuelta(1,{de:'espera'}),k];yield ['saluda.'+b,vuelta(24,{de:'saluda'}),k]
+  if(!f.nino){yield ['sube.'+b,vuelta(24,{de:'sube'}),k];yield ['bebe.'+b,vuelta(24,{de:'bebe'}),k]}
+ }
+ if(f.usos.includes('patin'))yield ['patina',function*(){for(let i=0;i<24;i++)yield patinador(e,i/24)}]
+ if(f.usos.includes('patineta'))yield ['patineta',function*(){for(let i=0;i<24;i++)yield patineta(e,i/24)}]
+ if(f.usos.includes('silla')&&bicis.silla)yield ['silla',function*(){for(let i=0;i<8;i++)yield sentado(e,bicis.silla.anclas,1,i/8)}]
+}
+
+const COMUN=ancho=>`uniform highp usampler2D puntosC;uniform highp sampler2D posesC;
+uvec4 puntoC(int i,int k){i=i*2+k;return texelFetch(puntosC,ivec2(i%${ancho},i/${ancho}),0);}
+mat3x4 huesoC(float h,ivec2 f,float k){
+ ivec2 a=ivec2((f.x%${POR_FILA})*${HUESOS*3}+int(h)*3,f.x/${POR_FILA}),b=ivec2((f.y%${POR_FILA})*${HUESOS*3}+int(h)*3,f.y/${POR_FILA});
+ return mat3x4(mix(texelFetch(posesC,a,0),texelFetch(posesC,b,0),k),mix(texelFetch(posesC,a+ivec2(1,0),0),texelFetch(posesC,b+ivec2(1,0),0),k),
+  mix(texelFetch(posesC,a+ivec2(2,0),0),texelFetch(posesC,b+ivec2(2,0),0),k));
+}
+vec3 normalC(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec3(e,1.-abs(e.x)-abs(e.y));float t=max(-n.z,0.);n.xy+=vec2(n.x>=0.?-t:t,n.y>=0.?-t:t);return normalize(n);}
+vec3 colorC(float c){return vec3(floor(c/65536.),mod(floor(c/256.),256.),mod(c,256.))/255.;}
+`
+const TRAMA=`if(abs(asomaC)<.999){float r=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(asomaC>0.?r>asomaC:r<=1.+asomaC)discard;}
+`
+export async function gente({T,scene,altura,telefono=false,traer=descargar}){
+ const q=abrir(await traer()),CUPO=telefono?40:150,raiz=new T.Group(),mallas=[],liberables=[]
+ raiz.name='Gente de la ciclovía'
+ raiz.userData.figuraSol=raiz.userData.anticiparMateriales=true
+ // ---- Texturas
+ const filas=Math.ceil(q.puntos.length/4/ANCHO),datos=new Uint16Array(ANCHO*filas*4),N=q.puntos.length/8
+ for(let i=0,t=performance.now();i<N;i++){
+  for(let k=0;k<8;k++)datos[i*8+k]=q.puntos[k*N+i]
+  if(!(i&8191)&&performance.now()-t>3){await ceder();t=performance.now()}
+ }
+ const puntos=new T.DataTexture(datos,ANCHO,filas,T.RGBAIntegerFormat,T.UnsignedShortType);puntos.internalFormat='RGBA16UI';puntos.needsUpdate=true
+ const lamina=async bytes=>{
+  const blob=new Blob([bytes],{type:'image/webp'})
+  let foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
+  if(telefono){const w=foto.width>>1,h=foto.height>>1;foto.close();foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none',resizeWidth:w,resizeHeight:h,resizeQuality:'medium'})}
+  const t=new T.Texture(foto);t.format=T.RedFormat;t.flipY=false;t.anisotropy=telefono?1:4;t.needsUpdate=true
+  t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:foto.width,height:foto.height};foto.close()}
+  return t
+ }
+ const luz=await lamina(q.luz),tinta=await lamina(q.tinta)
+ // ---- Poses
+ const bicis={},sueltos={};for(const p of q.piezas)(p.grupo==='bici'?bicis:sueltos)[p.nombre]=p
+ const silla=sueltos.sillaNino;if(silla)bicis.silla=silla
+ const hechas=[];let total=0,reloj=performance.now()
+ const figuras=[]
+ for(const f of q.figuras){
+  const e=esqueleto(f.rep,f.agarre),g={...f,e,sec:{},paso:q.zancadas[f.mujer?1:0].map(z=>z*e.pierna)}
+  for(const [nombre,hacer,talla] of secuencias(q,f,e,bicis)){
+   const s=g.sec[nombre]={de:total,n:0,talla:talla??1};let mano=null
+   for(const p of hacer()){
+    const m=new Float32Array(HUESOS*12);p.guardar(m,0);hechas.push(m);s.n++;total++
+    if(nombre==='correa'){(mano??=[]).push(...p.J[e.rep[5][0]>0?7:10])}
+    if(performance.now()-reloj>3){await ceder();reloj=performance.now()}
+   }
+   s.mano=mano
+  }
+  figuras.push(g)
+ }
+ const altoP=Math.ceil(total/POR_FILA),medias=new Uint16Array(HUESOS*3*POR_FILA*altoP*4),aMedia=T.DataUtils.toHalfFloat
+ for(let i=0;i<total;i++){
+  const o=(floor(i/POR_FILA)*HUESOS*3*POR_FILA+(i%POR_FILA)*HUESOS*3)*4,m=hechas[i];for(let k=0;k<m.length;k++)medias[o+k]=aMedia(m[k])
+  if(!(i&31)&&performance.now()-reloj>3){await ceder();reloj=performance.now()}
+ }
+ const poses=new T.DataTexture(medias,HUESOS*3*POR_FILA,altoP,T.RGBAFormat,T.HalfFloatType);poses.needsUpdate=true
+ liberables.push(puntos,poses,luz,tinta)
+ if(telefono)for(const t of [puntos,poses])t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:t.image.width,height:t.image.height,data:null}}
+ // ---- Materiales
+ const uniformes={puntosC:{value:puntos},posesC:{value:poses},luzC:{value:luz},tintaC:{value:tinta},escalaC:{value:new T.Vector4(...q.centro,q.escala)},
+  ejesC:{value:Object.values(bicis).filter(p=>p.anclas.biela).map(({anclas:a})=>new T.Vector4(a.ejeTras[0],a.ejeTras[1],a.ejeDel[1],a.largoBiela))},
+  bielaC:{value:Object.values(bicis).filter(p=>p.anclas.biela).map(({anclas:a})=>new T.Vector2(...a.biela))}}
+ const tipoBici={};Object.values(bicis).filter(p=>p.anclas.biela).forEach((p,i)=>{tipoBici[p.nombre]=i})
+ const nb=max(1,uniformes.ejesC.value.length)
+ const lugar=`(vec3(a.xyz)/65535.*escalaC.w-escalaC.xyz)`
+ const persona=s=>{
+  Object.assign(s.uniforms,uniformes)
+  s.vertexShader=COMUN(ANCHO)+`uniform vec4 escalaC;attribute vec4 gestoC,tinteC;varying vec2 uvC;varying float asomaC;flat varying vec3 telaC;
+`+s.vertexShader.replace('void main() {',`void main() {
+ int iC=gl_VertexID+int(gestoC.w+.5);uvec4 a=puntoC(iC,0),b=puntoC(iC,1);ivec2 fC=ivec2(gestoC.xy+.5);
+ vec2 wC=vec2(float(b.w&255u),float(b.w>>8u))/255.;
+ mat3x4 poseC=huesoC(float(b.z&31u),fC,gestoC.z)*wC.x;
+ if(wC.y>0.)poseC+=huesoC(float((b.z>>5u)&31u),fC,gestoC.z)*wC.y;
+ if(wC.x+wC.y<.996)poseC+=huesoC(float((b.z>>10u)&31u),fC,gestoC.z)*(1.-wC.x-wC.y);
+ uvC=vec2(b.xy)/65535.;asomaC=tinteC.z;telaC=colorC((b.z&32768u)>0u?tinteC.y:tinteC.x);`)
+   .replace('#include <beginnormal_vertex>','vec3 objectNormal=vec4(normalC(a.w),0.)*poseC;')
+   .replace('#include <begin_vertex>',`vec3 transformed=vec4(${lugar},1.)*poseC;`)
+  s.fragmentShader='uniform sampler2D luzC,tintaC;varying vec2 uvC;varying float asomaC;flat varying vec3 telaC;\n'+s.fragmentShader
+   .replace('void main() {','void main() {\n'+TRAMA+`vec2 mC=uvC*.5;if(texture2D(tintaC,mC+.5).r<.42)discard;`)
+   .replace('#include <map_fragment>',`{
+ float y=texture2D(luzC,uvC).r,co=texture2D(tintaC,mC).r-.50196,cg=texture2D(tintaC,mC+vec2(.5,0.)).r-.50196,m=texture2D(tintaC,mC+vec2(0.,.5)).r;
+ float t=y-cg;vec3 c=clamp(mix(vec3(t+co,y+cg,t-co),telaC*y*2.,m),0.,1.);
+ diffuseColor.rgb=mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));
+}`)
+ }
+ const cosa=s=>{
+  Object.assign(s.uniforms,uniformes)
+  s.vertexShader=COMUN(ANCHO)+`uniform vec4 escalaC,ejesC[${nb}];uniform vec2 bielaC[${nb}];attribute vec4 equipoC,tinteC;attribute vec4 poseEn;varying float asomaC;varying vec3 pinturaC;varying vec2 brilloC;
+vec3 girarC(vec3 p,int parte,bool punto){
+ if(parte==0)return p;
+ int t=int(equipoC.w+.5);vec4 e=ejesC[t];
+ if(parte>3){if(punto){float g=equipoC.y*6.2831853,L=parte==4?e.w:-e.w;p.y+=L*(cos(g)-1.);p.z-=L*sin(g);}return p;}
+ vec2 o=parte==1?e.xy:parte==2?e.xz:bielaC[t];float g=(parte==3?equipoC.y:equipoC.z)*6.2831853,c=cos(g),s=sin(g);vec2 v=punto?p.yz-o:p.yz;v=vec2(c*v.x+s*v.y,c*v.y-s*v.x);
+ return vec3(p.x,punto?v+o:v);
+}
+`+s.vertexShader.replace('void main() {',`void main() {
+ int iC=gl_VertexID+int(equipoC.x+.5);uvec4 a=puntoC(iC,0),b=puntoC(iC,1);int parteC=int(b.z);asomaC=tinteC.z;
+ vec4 acC=vec4(float(b.y&15u),float((b.y>>4u)&15u),float((b.y>>8u)&15u),float(b.y>>12u))/15.;
+ pinturaC=pow(vec3(float(b.x>>11u)/31.,float((b.x>>5u)&63u)/63.,float(b.x&31u)/31.),vec3(2.2))*mix(vec3(1.),pow(colorC(tinteC.x),vec3(2.2)),acC.x)*mix(vec3(1.),pow(colorC(tinteC.y),vec3(2.2)),acC.w);brilloC=acC.yz;
+ mat3x4 huesoEn=mat3x4(1.,0.,0.,0.,0.,1.,0.,0.,0.,0.,1.,0.);
+ if(poseEn.w>-.5)huesoEn=huesoC(poseEn.w,ivec2(poseEn.xy+.5),poseEn.z);`)
+   .replace('#include <beginnormal_vertex>','vec3 objectNormal=normalize(vec4(girarC(normalC(a.w),parteC,false),0.)*huesoEn);')
+   .replace('#include <begin_vertex>',`vec3 transformed=girarC(${lugar},parteC,true);`)
+  s.fragmentShader='varying float asomaC;varying vec3 pinturaC;varying vec2 brilloC;\n'+s.fragmentShader
+   .replace('void main() {','void main() {\n'+TRAMA)
+   .replace('#include <map_fragment>','diffuseColor.rgb=pinturaC;')
+   .replace('#include <roughnessmap_fragment>','float roughnessFactor=max(.2,brilloC.x);').replace('#include <metalnessmap_fragment>','float metalnessFactor=brilloC.y;')
+ }
+ const material=(nombre,poner,rugoso)=>{
+  const m=new T.MeshStandardMaterial({roughness:rugoso,metalness:0}),d=new T.MeshDepthMaterial({side:T.DoubleSide,colorWrite:false})
+  m.name=nombre;for(const [x,k] of [[m,''],[d,'-silueta']]){x.onBeforeCompile=poner;x.customProgramCacheKey=()=>nombre+k;liberables.push(x)}
+  return [m,d]
+ }
+ const mP=material('ciclovia-persona',persona,.78),mE=material('ciclovia-equipo',cosa,.5)
+ // ---- Mallas: el índice de las tiras es el mismo para todos.
+ const patron=n=>{
+  const t=n/q.tira,I=new (n>65535?Uint32Array:Uint16Array)(t*(q.tira-2)*3);let o=0
+  for(let s=0;s<t;s++)for(let k=0;k<q.tira-2;k++){const a=s*q.tira+k;I[o++]=a;I[o++]=a+1+(k&1);I[o++]=a+2-(k&1)}
+  return new T.BufferAttribute(I,1)
+ }
+ const vacio=new T.BufferAttribute(new Float32Array(3),3),vacias=new T.BufferAttribute(new Float32Array(3),3)
+ const agregar=(nombre,largo,cupo,[m,d],atributos,g=new T.BufferGeometry())=>{
+  if(largo){g.setIndex(patron(largo));g.setAttribute('position',vacio);g.setAttribute('normal',vacias)}
+  for(const a of atributos)g.setAttribute(a,new T.InstancedBufferAttribute(new Float32Array(cupo*4),4).setUsage(T.DynamicDrawUsage))
+  const o=new T.InstancedMesh(g,m,cupo);o.name=nombre;o.receiveShadow=true;if(d)o.userData.silueta=d
+  o.boundingSphere=new T.Sphere(new T.Vector3(0,1,0),500);o.frustumCulled=false;o.raycast=()=>{}
+  o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.count=0;o.visible=false;o.userData.cupo=cupo
+  o.userData.datos=atributos.map(a=>g.attributes[a]);mallas.push(o);raiz.add(o);liberables.push(g)
+  return o
+ }
+ const NC=telefono?6:34,NB=telefono?2:9,NM=telefono?0:22
+ const pCerca=agregar('Ciclovía: personas',q.largo[0],NC+6,mP,['gestoC','tinteC']),pLejos=agregar('Ciclovía: personas lejos',q.largo[1],CUPO+20,mP,['gestoC','tinteC'])
+ const LB=q.largos.bici,AE=['equipoC','tinteC','poseEn'],bCerca=agregar('Ciclovía: bicicletas',LB[0],NB+4,mE,AE),bMedia=NM?agregar('Ciclovía: bicicletas a media distancia',LB[1],NM+6,mE,AE):null
+ const bLejos=agregar('Ciclovía: bicicletas lejos',LB[2],CUPO,mE,AE)
+ const LS=q.largos.suelto,sCerca=LS.length?agregar('Ciclovía: cascos y morrales',LS[0],NC*2,mE,AE):null,sLejos=LS.length?agregar('Ciclovía: cascos lejos',LS[1],CUPO,mE,AE):null
+ // Mancha de contacto: larga bajo una bicicleta, redonda bajo una persona.
+ const tintaPiso=new T.MeshBasicMaterial({color:0x0b0a0e,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})
+ tintaPiso.onBeforeCompile=s=>{
+  s.vertexShader='varying vec2 pisoC;attribute vec4 fuerzaC;varying float fC;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n pisoC=position.xz;fC=fuerzaC.x;')
+  s.fragmentShader='varying vec2 pisoC;varying float fC;\n'+s.fragmentShader.replace('#include <color_fragment>','diffuseColor.a=fC*(1.-smoothstep(.12,1.,length(pisoC)*2.));')
+ }
+ tintaPiso.customProgramCacheKey=()=>'ciclovia-piso';liberables.push(tintaPiso)
+ const huella=agregar('Ciclovía: contacto',0,CUPO,[tintaPiso],['fuerzaC'],new T.PlaneGeometry(1,1).rotateX(-PI/2));huella.renderOrder=1
+ scene.add(raiz)
+
+ // ---- Quién es quién
+ const con=u=>figuras.filter(f=>f.usos.includes(u)),listas={pie:con('pie'),urbana:con('urbana'),mtb:con('mtb'),ruta:con('ruta'),nino:con('nino'),nina:con('nina'),patin:con('patin'),patineta:con('patineta'),silla:con('silla')}
+ for(const k in listas)if(!listas[k].length)listas[k]=k==='nino'||k==='nina'?[]:listas.pie
+ const estados=[],M=new T.Matrix4(),me=M.elements
+ const nuevo=()=>({vivo:false,clase:'',variante:-1,x:0,z:0,f:null,bici:null,modo:'',sec:null,antes:null,mezcla:1,cambio:.2,fase:0,rueda:0,nivel:0,asoma:0,c1:0,c2:0,c3:0,c4:0,casco:null,morral:null,escala:1,y:0,cuesta:0,ladeo:0,a:0,semilla:0,alterna:0,
+  fA:0,fB:0,fk:0,nino:null})
+ function vestir(s,a){
+  const v=a.variante|0,c=a.clase;s.semilla=v;s.vivo=true;s.clase=c;s.variante=v;s.asoma=0;s.sec=null;s.antes=null;s.mezcla=1;s.modo='';s.rueda=azar(v,3);s.nivel=-1;s.fase=azar(v,1)
+  let tipo=null
+  if(c==='biciNino')tipo=azar(v,2)<.4&&bicis.nina&&listas.nina.length?'nina':'nino'
+  else if(c==='biciSilla')tipo='urbana'
+  else if(c==='bici')tipo=a.bici===2?'ruta':a.bici===1?'mtb':'urbana'
+  if(tipo&&!bicis[tipo])tipo=Object.keys(tipoBici)[0]
+  s.bici=tipo&&bicis[tipo]
+  const l=listas[tipo??(c==='patina'?'patin':c==='patineta'?'patineta':'pie')]
+  s.f=l.length?l[floor(azar(v,4)*l.length)]:figuras[0]
+  const t=s.f.tintes??{}
+  s.c1=de(t.arriba??CAMISETA,v,5);s.c2=de(t.abajo??PANTALON,v,6)
+  s.c3=de(s.f.nino?NINOS:PINTURA,v,7);s.c4=de(PINTURA,v,8)
+  s.casco=sueltos[c==='biciNino'?'cascoNino':tipo==='ruta'?'cascoRuta':'cascoUrbano'];if(!s.casco||!(tipo||c==='patina')||(tipo==='urbana'||tipo==='mtb')&&azar(v,9)<.3)s.casco=null
+  s.c5=de(s.f.nino?NINOS:CASCO,v,10);s.morral=tipo!=='ruta'&&azar(v,11)<.22?sueltos.morral:null
+  s.escala=(s.f.escala??1)*(.965+.07*azar(v,12))
+  s.nino=c==='biciSilla'&&listas.silla.length&&listas.silla[0]!==listas.pie[0]?listas.silla[floor(azar(v,13)*listas.silla.length)]:null
+ }
+ function secuencia(s,modo){
+  const c=s.f.sec,x=s.bici?c[modo+'.'+s.bici.nombre]??c['bici.'+s.bici.nombre]:c[modo]??c.camina??c.quieto
+  if(x===s.sec||!x)return
+  if(s.sec){s.antes=s.fk>.5?s.fB:s.fA;s.mezcla=0;s.cambio=s.bici?.38:.25}
+  s.sec=x;s.modo=modo
+ }
+ const cuadro=(s,fase,dt)=>{
+  const n=s.sec.n,t=(fase%1+1)%1*n,j=floor(t);s.fA=s.sec.de+j%n;s.fB=s.sec.de+(j+1)%n;s.fk=t-j
+  if(s.mezcla<1){s.mezcla=min(1,s.mezcla+dt/s.cambio);const r=s.fk>.5?s.fB:s.fA;s.fA=s.antes;s.fB=r;s.fk=paso(s.mezcla)}
+ }
+ // Matriz: lugar, rumbo, cuesta y ladeo, con la escala de la persona.
+ function matriz(x,y,z,a,cuesta,ladeo,k){
+  const ca=cos(a),sa=sin(a),cp=cos(cuesta),sp=sin(cuesta),cl=cos(ladeo),sl=sin(ladeo)
+  // Ry(−a)·Rx(cuesta)·Rz(−ladeo)
+  const m00=ca,m02=-sa,m20=sa,m22=ca,r00=m00,r01=m02*sp,r02=m02*cp,r20=m20,r21=m22*sp,r22=m22*cp
+  me[0]=(r00*cl-r01*sl)*k;me[1]=(-cp*sl)*k;me[2]=(r20*cl-r21*sl)*k
+  me[4]=(r00*sl+r01*cl)*k;me[5]=(cp*cl)*k;me[6]=(r20*sl+r21*cl)*k
+  me[8]=r02*k;me[9]=-sp*k;me[10]=r22*k
+  me[12]=x;me[13]=y;me[14]=z
+ }
+ const meter=(o,a,b,c,d,e,f,g,h,i,j,k,l)=>{
+  const n=o.count;if(n>=o.userData.cupo)return
+  o.instanceMatrix.array.set(me,n*16);const D=o.userData.datos,n4=n*4
+  let r=D[0].array;r[n4]=a;r[n4+1]=b;r[n4+2]=c;r[n4+3]=d
+  if(D[1]){r=D[1].array;r[n4]=e;r[n4+1]=f;r[n4+2]=g;r[n4+3]=h}
+  if(D[2]){r=D[2].array;r[n4]=i;r[n4+1]=j;r[n4+2]=k;r[n4+3]=l}
+  o.count++
+ }
+ let radioP=telefono?9:22,radioB=telefono?5:9,radioM=telefono?0:24,cuenta=0
+ // Nivel con cambio gradual: `nivel` va de 0 (lejos) a 1 (cerca) y en medio se dibujan los dos, tramados.
+ const ir=(v,meta,dt)=>v<0?meta:v<meta?min(meta,v+dt*4):max(meta,v-dt*4)
+ const dibujarPersona=(s,f,asoma,c1,c2,cerca)=>{
+  if(cerca>0)meter(pCerca,s.fA,s.fB,s.fk,f.base[0],c1,c2,cerca<1?cerca*asoma:asoma,0)
+  if(cerca<1)meter(pLejos,s.fA,s.fB,s.fk,f.base[1],c1,c2,cerca>0?-(1-cerca):asoma,0)
+ }
+ function pintar(actores,n,camara,dt){
+  dt=min(dt,.1);cuenta++
+  const px=camara.position.x,pz=camara.position.z,oy=camara.position.y-1.7
+  raiz.position.set(px,oy,pz)
+  for(const m of mallas)m.count=0
+  let nP=0,nB=0,nM=0
+  for(let i=0;i<n;i++){
+   const a=actores[i],s=estados[i]??=nuevo()
+   if(!a||!a.vivo||a.clase==='perro'){s.vivo=false;continue}
+   if(!s.vivo||s.clase!==a.clase||s.variante!==a.variante||abs(a.x-s.x)+abs(a.z-s.z)>12)vestir(s,a)
+   const dx=a.x-px,dz=a.z-pz,d2=dx*dx+dz*dz,v=a.v||0
+   // El suelo se consulta cada pocos cuadros lejos y siempre cerca.
+   if(!s.asoma||d2<900||(cuenta+i)%4===0){
+    const y=altura(a.x,a.z);s.y=y
+    if(s.bici&&(!s.asoma||(cuenta+i)%3===0)){const u=sin(a.a)*.6,w=-cos(a.a)*.6;s.meta=atan((altura(a.x+u,a.z+w)-altura(a.x-u,a.z-w))/1.2)}
+   }
+   s.cuesta+=((s.meta||0)-s.cuesta)*min(1,s.asoma?dt*6:1)
+   const avance=v*dt;s.x=a.x;s.z=a.z;s.asoma=min(1,s.asoma+dt*2.2)
+   const ladeoMeta=s.bici||a.clase==='patina'||a.clase==='patineta'?(a.incl??atan((a.giro||0)*v/9.8)):0
+   let modo,fase
+   if(s.bici){
+    const A=s.bici.anclas;s.rueda=(s.rueda+avance/(G*A.radioRueda))%1
+    s.fase=a.fase
+    const g=a.gesto
+    modo=v<.35&&(a.quieto===undefined||a.quieto>.15||g==='espera')?'espera':g==='saluda'?'saluda':g==='toma'||g==='bebe'?'bebe':((a.pend??s.cuesta)>.055&&v<5.2&&s.semilla%3!==0)?'sube':'bici'
+    if(modo==='bici'&&s.semilla%5===0&&v>3){s.alterna+=dt;if(s.alterna%34>30.5&&a.pedalea!==false)modo='bebe'}
+    fase=a.fase
+   }else if(a.clase==='patina'||a.clase==='patineta'){modo=a.clase==='patina'?'patina':'patineta';fase=a.fase}
+   else{
+    modo=v<.25?'quieto':v<2?'camina':v<3.1?'trota':'corre'
+    const k=modo==='camina'?1:modo==='trota'?2:3
+    if(modo==='quieto')s.fase=(s.fase+dt/4)%1
+    else s.fase=(s.fase+avance/(s.f.paso[k]*s.escala))%1
+    fase=s.fase;if(a.correa&&modo==='camina')modo='correa'
+   }
+   secuencia(s,modo);cuadro(s,fase,dt)
+   let ladeo=ladeoMeta;if(modo==='espera')ladeo=-.12;else if(modo==='sube')ladeo+=.07*sin(G*fase)
+   s.ladeo+=(ladeo-s.ladeo)*min(1,dt*(modo==='sube'?14:7))
+   const dentro=d2<radioP*radioP&&nP<NC,x=dx,z=dz,y=s.y-oy;if(dentro)nP++
+   s.nivel=ir(s.nivel,dentro?1:0,dt)
+   const lejos=d2>250*250;if(lejos)continue
+   if(s.bici){
+    matriz(x,y,z,a.a,s.cuesta,s.ladeo,1)
+    const e=s.bici,t=tipoBici[e.nombre],c=d2<radioB*radioB&&nB<NB?2:bMedia&&d2<radioM*radioM&&nM<NM?1:0
+    if(c===2)nB++;else if(c)nM++
+    s.nb=s.nb===undefined?c:s.nb;const sube=s.nb!==c&&!(s.tb>0)
+    if(sube){s.vb=s.nb;s.nb=c;s.tb=.25}
+    const mz=s.tb>0?1-s.tb/.25:1;if(s.tb>0)s.tb-=dt
+    const L=[bLejos,bMedia,bCerca]
+    meter(L[s.nb],e.base[2-s.nb],fase,s.rueda,t,s.c3,s.c4,mz<1?mz:s.asoma,0,0,0,0,-1)
+    if(mz<1)meter(L[s.vb],e.base[2-s.vb],fase,s.rueda,t,s.c3,s.c4,-(1-mz),0,0,0,0,-1)
+   }
+   matriz(x,y,z,a.a,s.bici?s.cuesta:0,s.ladeo,s.bici?s.sec.talla:s.escala)
+   dibujarPersona(s,s.f,s.asoma,s.c1,s.c2,s.nivel)
+   if(d2<70*70){
+    const pared=s.bici?1:0;matriz(x,y+.015,z,a.a,s.cuesta,0,1)
+    const an=pared?.62:.62,la=pared?2.1:.72;for(let k=0;k<3;k++){me[k]*=an;me[8+k]*=la}
+    meter(huella,pared?.5:.62,0,0,0)
+   }
+  }
+  // El radio de cerca se acomoda para no pasar del cupo.
+  radioP+=((nP>=NC?radioP*.9:telefono?9:22)-radioP)*min(1,dt*2)
+  for(const m of mallas){
+   m.visible=m.count>0;if(!m.count)continue
+   m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,m.count*16);m.instanceMatrix.needsUpdate=true
+   for(const g of m.userData.datos){g.clearUpdateRanges();g.addUpdateRange(0,m.count*4);g.needsUpdate=true}
+  }
+ }
+ return {raiz,mallas,figuras,pintar,liberar(){scene.remove(raiz);for(const m of mallas)m.dispose();for(const x of liberables)x.dispose()}}
+}
