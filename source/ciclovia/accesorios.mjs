@@ -19,6 +19,8 @@ function casco({A,H,F,N,e,ranuras,tramos,hondo,borde,bajar,filas,dos=[],visera,c
  // La sien lleva una línea más y se cierra un poco hacia la cabeza.
  if(borde-U.at(-2)[0]>30){U.splice(1,0,[-(borde+U.at(-2)[0])/2,0]);U.splice(-1,0,[-U[1][0],0])}
  linea(V,.4,0);linea(V,6,0);if(!M)linea(V,14,0);for(const [a,b,m] of tramos){if(M){linea(V,a,1);linea(V,b,2);continue}linea(V,a-1.5,0);linea(V,a+2.5,1);for(let i=1;i<m;i++)linea(V,a+(b-a)*i/m,1);linea(V,b-2.5,1);linea(V,b+1.5,0)}linea(V,M?172:168,0);if(!M)linea(V,175,0);linea(V,179.6,0)
+ // Tramos largos sin ranura: una línea más para que la nuca y la frente queden redondas.
+ for(let i=1;i<V.length;i++){const [a,d]=V[i-1],h=V[i][0]-a;if(d!==1&&h>(M?34:19))V.splice(i,0,[a+(h>40?h*.36:h/2),0])}
  const f=[[],[],[],[]]
  for(let i=0;i<U.length-1;i++)for(let j=0;j<V.length-1;j++){
   const q=[[i,j],[i+1,j],[i,j+1],[i+1,j+1]].map(([x,y])=>{const d=M?0:U[x][1]&&V[y][1];return [p(U[x][0],V[y][0],d?hondo:0),d]}),n=q.reduce((s,x)=>s+x[1],0),m=(U[i][0]+U[i+1][0])/2
@@ -29,7 +31,7 @@ function casco({A,H,F,N,e,ranuras,tramos,hondo,borde,bajar,filas,dos=[],visera,c
  t.tinta(BLANCO,.28,0,1).pieza(f[0],50);if(f[3].length)t.tinta(BLANCO,.28,0,0,1).pieza(f[3],50)
  t.tinta(0x0b0b0c,.8).pieza(f[1],60);t.tinta(0x8c8c8c,.45,0,1).pieza(f[2],30)
  // Labio inferior y espuma por dentro.
- const vb=V.filter((v,i)=>M||!v[1]||i%2).map(v=>v[0]),lazo=d=>[...vb.map(b=>p(borde,b,d)),...vb.slice().reverse().map(b=>p(-borde,b,d))],o=lazo(0),i1=lazo(.17).map(q=>suma(q,[0,-.002,0])),i2=lazo(.2).map(q=>suma(q,[0,.032,0]))
+ const vb=V.filter((v,i)=>M||!v[1]||i%2).map(v=>v[0]),lazo=d=>[...vb.map(b=>p(borde,b,d)),...vb.slice().reverse().map(b=>p(-borde,b,d))],o=lazo(0),i1=lazo(.17).map(q=>suma(q,[0,.0005,0])),i2=lazo(.2).map(q=>suma(q,[0,.032,0]))
  t.tinta(0x1b1c1e,.7).piel((M?[o,i2]:[o,i1,i2]).map(r=>r.slice().reverse()),{quiebre:50})
  if(visera){t.tinta(0x18191b,.5);const y=.006,z=-F+.004;t.piel([[-.062,.03],[-.04,.012],[0,.005],[.04,.012],[.062,.03]].map(([x,a])=>[[x,y+.014,z+a],[x*1.02,y+.002,z+a-.042+abs(x)*.25],[x,y+.007,z+a]]),{quiebre:40})}
  if(correas){
