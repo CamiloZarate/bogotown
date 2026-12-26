@@ -108,7 +108,7 @@ function vestir(q,at,indice,orden,esc){
    // Distancia a lo largo del brazo desde el hombro (reposo a 50 grados).
    const brazo=ax>hombro.x?hypot(ax-hombro.x,y-hombro.y):0
    if(z===3){
-    const esBrazo=brazo>.06&&ax>hombro.x+.03&&(ax-hombro.x)*.643+(hombro.y-y)*.766>.05
+    const esBrazo=brazo>.06&&ax>hombro.x+.03&&(ax-hombro.x)*.643+(hombro.y-y)*.766>.05&&abs((ax-hombro.x)*.766+(y-hombro.y)*.643)<.13
     if(q.ropa==='guardian'){
      let c=ROJO
      if(esBrazo&&brazo>codo-.05+.05*zz/.06)c=NEGRO
