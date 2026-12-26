@@ -227,7 +227,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
      let d=3;for(;d<44;d++){lugar(v,b.s+dir*d,0);const x=O[0],z=O[1];let libre=true;for(const k of n.brazos)if(k.v!==v){proyectar(k.v,x,z);if(O[6]<anchoEn(k.v,O[4])+2.8){libre=false;break}}if(libre)break}
      return b.s+dir*d}
     const na=raya(-1),nb=raya(1),u={tipo:1,s:b.s,a:na,b:nb,na,nb,d:na,h:nb,cs:[],n}
-    for(let k=v.hitos.length-1;k>=0;k--){const h=v.hitos[k];if(h.tipo===0&&h.a<u.b+4&&h.b>u.a-4){u.a=min(u.a,h.a);u.b=max(u.b,h.b);u.d=min(u.d,h.d);u.h=max(u.h,h.h);u.cs.push(...h.cs);v.hitos.splice(k,1)}}
+    for(let k=v.hitos.length-1;k>=0;k--){const h=v.hitos[k];if(h.tipo===0&&h.a<u.b+14&&h.b>u.a-14){u.a=min(u.a,h.a);u.b=max(u.b,h.b);u.d=min(u.d,h.d);u.h=max(u.h,h.h);u.cs.push(...h.cs);v.hitos.splice(k,1)}}
     // Un ramal que muere justo en una calle con carros da la vuelta antes de cruzarla.
     if(n.brazos.length===1&&u.cs.length){u.s=b.s=b.dir<0?u.a:u.b;u.a=u.b=u.d=u.h=u.s;u.cs=[];if(b.dir<0)v.hi=u.s;else v.lo=u.s}
     v.hitos.push(u)}
@@ -327,6 +327,9 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    const dx=o.x-x,dz=o.z-z;if(dx>34||dx<-34||dz>34||dz<-34||o._v!==va&&abs(o.desnivel-q.desnivel)>2.5)continue
    let ad,la,ve,vl,me;const po=px===px?doblez(o,pn,max(.6,q._u)):NaN
    if(po===po){ad=po-px;const c=o._g===2||recta?.24:0;la=o._u-q._u;if(c>0&&(o._f<3||q._f<3))la-=sign(la)*min(abs(la),c);ve=o.v;vl=0;me=la}
+   // Por la misma curva, o recién salido de ella: se mide a lo largo de la curva.
+   else if(recta&&o._g===2&&o._go===q._go&&o._ge===q._ge&&o._gd===q._gd){ad=(o._q/o._gl-q._q/q._gl)*q._gl;la=o._u0-q._u0;la-=sign(la)*min(abs(la),.2);ve=o.v;vl=0;me=la}
+   else if(recta&&o._g!==2&&o._v===q._ge&&o._e===q._gd&&(o._s-q._gS)*q._gd>-1){ad=q._gl-q._q+(o._s-q._gS)*q._gd;la=o._u-q._gU;ve=o.v;vl=o._w;me=o._m-q._gU}
    else if(!recta&&o._g!==2&&o._v===va){
     ad=(o._s-s)*e;if(o._e===e){la=o._u-u;ve=o.v;vl=o._w;me=o._m-u}else{la=-o._u-u;ve=-o.v;vl=-o._w;me=-o._m-u}
    }else{
@@ -438,10 +441,14 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  // Ni se entra a un cruce si al otro lado no hay dónde quedar: nadie espera en la mitad.
  function salidaLlena(q,h){
-  const S=q._e>0?h.b:h.a
-  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._e!==q._e||o._g===2||o.v>.7||o._pa===2)continue
-   const d=(o._s-S)*q._e;if(d>-3&&d<q._hl*2+o._hl+.6&&abs(o._u-q._u)<q._r+o._r+.25)return true}
-  return false
+  // El último de la fila que hay al otro lado, y cuántos van a llegar a ella antes que yo.
+  const S=q._e>0?h.b:h.a,yo=(q._s-S)*q._e;let fila=99,antes=0
+  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._e!==q._e||o._g===2||o.v>.7||o._pa===2||abs(o._u-q._u)>q._r+o._r+.2)continue
+   const d=(o._s-S)*q._e-o._hl;if(d>-4&&d<fila)fila=d}
+  if(fila>26)return false
+  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._e!==q._e||o._g===2||o.v<=.7||abs(o._u-q._u)>q._r+o._r+.2)continue
+   const d=(o._s-S)*q._e;if(d>yo&&d<fila)antes+=2*o._hl+.6}
+  return fila-antes<2*q._hl+.6
  }
  function escoger(q,n){
   const g=A[q.lider]
@@ -524,7 +531,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
       v0=min(v0,sqrt(vg*vg+1.7*max(0,falta)))
       // En un empalme o una punta no hay a quién cederle; si se pasó de la raya de una unión, gira desde donde va.
       let turno=true
-      if(falta<1.5+q.v&&!U)turno=enFila(q)||falta<-.7
+      if(falta<1.5+q.v&&abs(cd)<.86)turno=enFila(q)||falta<-.7
       if(!turno)tope=max(0,falta-q._hl)
       else if(falta<=0&&(h.n.fases<2||falta<-.35)){curva(q,b);q._g=2;q._go=v;q._vu=U?h.n:null;q._sal=-1}
      }
