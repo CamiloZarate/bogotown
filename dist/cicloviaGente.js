@@ -212,8 +212,8 @@ vec3 girarC(vec3 p,int parte,bool punto){
   return o
  }
  const NC=telefono?4:22,NB=telefono?2:6,NM=telefono?0:13,PERROS=telefono?3:12
- const pCerca=agregar('Ciclovía: personas',q.largo[0],NC+6,mP,['gestoC','tinteC']),pLejos=agregar('Ciclovía: personas lejos',q.largo[1],CUPO+20,mP,['gestoC','tinteC'])
- const LB=q.largos.bici,AE=['equipoC','tinteC','poseEn'],bCerca=agregar('Ciclovía: bicicletas',LB[telefono?1:0],NB+4,mE,AE),bMedia=NM?agregar('Ciclovía: bicicletas a media distancia',LB[1],NM+6,mE,AE):null
+ const pCerca=agregar('Ciclovía: personas',q.largo[0],NC+10,mP,['gestoC','tinteC']),pLejos=agregar('Ciclovía: personas lejos',q.largo[1],CUPO+20,mP,['gestoC','tinteC'])
+ const LB=q.largos.bici,AE=['equipoC','tinteC','poseEn'],bCerca=agregar('Ciclovía: bicicletas',LB[telefono?1:0],NB+8,mE,AE),bMedia=NM?agregar('Ciclovía: bicicletas a media distancia',LB[1],NM+12,mE,AE):null
  const bLejos=agregar('Ciclovía: bicicletas lejos',LB[2],CUPO,mE,AE)
  const LS=q.largos.suelto,sCerca=LS.length?agregar('Ciclovía: cascos y morrales',LS[0],NC*2,mE,AE):null,sLejos=LS.length?agregar('Ciclovía: cascos lejos',LS[1],CUPO,mE,AE):null
  // Mancha de contacto: larga bajo una bicicleta, redonda bajo una persona.
@@ -308,7 +308,7 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
  for(const k in listas)if(!listas[k].length)listas[k]=k==='nino'||k==='nina'?[]:listas.pie
  const montables=['urbana','mtb','ruta'].filter(k=>bicis[k]&&listas[k].length&&listas[k][0].usos.includes(k))
  const estados=[],M=new T.Matrix4(),me=M.elements
- const nuevo=()=>({vivo:false,clase:'',variante:-1,x:0,z:0,f:null,bici:null,modo:'',sec:null,antes:null,mezcla:1,cambio:.2,fase:0,rueda:0,nivel:0,asoma:0,c1:0,c2:0,c3:0,c4:0,nb:undefined,vb:0,tb:0,casco:null,morral:null,escala:1,y:0,cuesta:0,ladeo:0,a:0,semilla:0,alterna:0,
+ const nuevo=()=>({vivo:false,clase:'',variante:-1,x:0,z:0,f:null,bici:null,modo:'',sec:null,antes:null,mezcla:1,cambio:.2,fase:0,rueda:0,nivel:0,asoma:0,c1:0,c2:0,c3:0,c4:0,nb:undefined,vb:0,tb:0,espera:0,dentro:false,pausa:0,casco:null,morral:null,escala:1,y:0,cuesta:0,ladeo:0,a:0,semilla:0,alterna:0,
   fA:0,fB:0,fk:0,nino:null,perro:0,reloj:0})
  // La persona menos vista por ahí cerca, para que no se repitan cara y ropa.
  function escoger(l,s,v){
@@ -321,7 +321,7 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   return mejor
  }
  function vestir(s,a){
-  const v=a.variante|0,c=a.clase;s.semilla=v;s.vivo=true;s.clase=c;s.variante=v;s.asoma=0;s.sec=null;s.antes=null;s.mezcla=1;s.modo='';s.nb=undefined;s.tb=0;s.rueda=azar(v,3);s.nivel=-1;s.fase=azar(v,1)
+  const v=a.variante|0,c=a.clase;s.semilla=v;s.vivo=true;s.clase=c;s.variante=v;s.asoma=0;s.sec=null;s.antes=null;s.mezcla=1;s.modo='';s.nb=undefined;s.tb=s.espera=s.pausa=0;s.dentro=false;s.rueda=azar(v,3);s.nivel=-1;s.fase=azar(v,1)
   let tipo=null
   if(c==='biciNino')tipo=azar(v,2)<.4&&bicis.nina&&listas.nina.length?'nina':'nino'
   else if(c==='biciSilla')tipo='urbana'
@@ -402,7 +402,7 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   const px=camara.position.x,pz=camara.position.z,oy=camara.position.y-1.7
   raiz.position.set(px,oy,pz)
   for(const m of mallas)m.count=0
-  let nP=0,nB=0,nM=0
+  let nP=0
   masP.n=masB.n=masM.n=0
   for(let i=0;i<n;i++){
    const a=actores[i],s=estados[i]??=nuevo()
@@ -436,17 +436,18 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
    secuencia(s,modo);cuadro(s,fase,dt)
    let ladeo=ladeoMeta;if(modo==='espera')ladeo=-.12;else if(modo==='sube')ladeo+=.07*sin(G*fase)
    s.ladeo+=(ladeo-s.ladeo)*min(1,dt*(modo==='sube'?14:7))
-   anotar(masP,s.nivel>0?d2*.85:d2)
-   const dentro=(s.nivel>0?d2*.85:d2)<=corteP&&nP<NC,x=dx,z=dz,y=s.y-oy;if(dentro)nP++
+   const dp=s.dentro?d2*.7:d2;anotar(masP,dp)
+   // Quien cambió de nivel espera un segundo antes de volver a cambiar: en el borde nadie titila.
+   s.pausa-=dt;if(s.pausa<=0||!s.asoma){const e=dp<=corteP;if(e!==s.dentro){s.dentro=e;s.pausa=1}}
+   const dentro=s.dentro&&nP<pCerca.userData.cupo,x=dx,z=dz,y=s.y-oy;if(dentro)nP++
    s.nivel=ir(s.nivel,dentro?1:0,dt)
    const lejos=d2>250*250;if(lejos)continue
    if(s.bici){
     matriz(x,y,z,a.a,s.cuesta,s.ladeo,1)
-    const e=s.bici,t=tipoBici[e.nombre],db=s.nb===2?d2*.8:d2,dm=s.nb===1?d2*.85:d2,c=db<=corteB&&nB<NB?2:bMedia&&dm<=corteM&&nM<NM?1:0
+    const e=s.bici,t=tipoBici[e.nombre],db=s.nb===2?d2*.7:d2,dm=s.nb>=1?d2*.7:d2,c=db<=corteB?2:bMedia&&dm<=corteM?1:0
     anotar(masB,db);anotar(masM,dm)
-    if(c===2)nB++;else if(c)nM++
-    s.nb=s.nb===undefined?c:s.nb;const sube=s.nb!==c&&!(s.tb>0)
-    if(sube){s.vb=s.nb;s.nb=c;s.tb=.25}
+    s.nb=s.nb===undefined?c:s.nb;s.espera-=dt
+    if(s.nb!==c&&s.espera<=0){s.vb=s.nb;s.nb=c;s.tb=.25;s.espera=1.2}
     const mz=s.tb>0?1-s.tb/.25:1;if(s.tb>0)s.tb-=dt
     meter(niveles[s.nb],base(e,s.nb),fase,s.rueda,t,s.c3,s.c4,mz<1?mz:s.asoma,0,0,0,0,-1)
     if(mz<1)meter(niveles[s.vb],base(e,s.vb),fase,s.rueda,t,s.c3,s.c4,-(1-mz),0,0,0,0,-1)
