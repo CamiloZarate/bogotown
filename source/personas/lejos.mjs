@@ -7,13 +7,11 @@
 // Escribe dist/calle/<clave>.lejos.bin (Uint16, little-endian).
 import {readFileSync,writeFileSync,readdirSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
+import {pathToFileURL} from 'node:url'
 
 const calle=new URL('../../dist/calle/',import.meta.url)
-const meta=Number(process.argv[2])||1300
-let claves=process.argv.slice(3)
-if(!claves.length)claves=readdirSync(calle).filter(f=>/^[a-z]+\d+\.bin$/.test(f)).map(f=>f.slice(0,-4))
 
-function leer(clave){
+export function leer(clave){
  let d=readFileSync(new URL(clave+'.bin',calle))
  if(d[0]===0x1f)d=gunzipSync(d)
  const n=d.readUInt32LE(12),j=JSON.parse(d.subarray(20,20+n)),bin=d.subarray(28+n)
@@ -29,7 +27,8 @@ function leer(clave){
  return {P:acc(p.attributes.POSITION),I:acc(p.indices)}
 }
 
-function simplificar(P,I,meta){
+// importa(v): cuánto más pesa el error alrededor del vértice v (la cara, por ejemplo).
+export function simplificar(P,I,meta,importa=()=>1){
  const nv=P.length/3,nt=I.length/3
  // Copias de un mismo punto (costuras de UV) forman un grupo.
  const grupo=new Int32Array(nv),copias=[],porPunto=new Map()
@@ -51,7 +50,7 @@ function simplificar(P,I,meta){
  for(let t=0;t<nt;t++){
   const [a,b,c]=tri[t].map(v=>pos(grupo[v])),n=normal(a,b,c),l=Math.hypot(...n)
   if(!l)continue
-  const x=n[0]/l,y=n[1]/l,z=n[2]/l,d=-(x*a[0]+y*a[1]+z*a[2]),w=l/2
+  const x=n[0]/l,y=n[1]/l,z=n[2]/l,d=-(x*a[0]+y*a[1]+z*a[2]),w=l/2*Math.max(...tri[t].map(importa))
   const q=[x*x,x*y,x*z,x*d,y*y,y*z,y*d,z*z,z*d,d*d]
   for(const v of tri[t]){const g=grupo[v];for(let i=0;i<10;i++)Q[g*10+i]+=w*q[i]}
  }
@@ -131,10 +130,16 @@ function simplificar(P,I,meta){
  return Uint16Array.from(salida)
 }
 
-for(const clave of claves){
- const m=leer(clave)
- if(!m){console.log(clave,'no es realista, se omite');continue}
- const indice=simplificar(m.P,m.I,meta)
- writeFileSync(new URL(clave+'.lejos.bin',calle),Buffer.from(indice.buffer))
- console.log(clave,(m.I.length/3)+' → '+(indice.length/3)+' triángulos')
+// Con import (figurasSala.mjs) sólo presta sus funciones.
+if(import.meta.url===pathToFileURL(process.argv[1]).href){
+ const meta=Number(process.argv[2])||1300
+ let claves=process.argv.slice(3)
+ if(!claves.length)claves=readdirSync(calle).filter(f=>/^[a-z]+\d+\.bin$/.test(f)).map(f=>f.slice(0,-4))
+ for(const clave of claves){
+  const m=leer(clave)
+  if(!m){console.log(clave,'no es realista, se omite');continue}
+  const indice=simplificar(m.P,m.I,meta)
+  writeFileSync(new URL(clave+'.lejos.bin',calle),Buffer.from(indice.buffer))
+  console.log(clave,(m.I.length/3)+' → '+(indice.length/3)+' triángulos')
+ }
 }
