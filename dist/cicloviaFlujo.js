@@ -77,9 +77,11 @@ export function afluencia(h){
 // Cruces controlados: cuánto pasan las bicicletas y cuánto espera la ciclovía a los carros. Todo sale de la hora y del sitio, así
 // el guardián, el tráfico y la gente ven lo mismo sin hablarse. `t` en segundos (el reloj del flujo).
 const VERDE=46,ROJO=21,LIBRA=4
-const desfase=c=>abs(c.x*.731+c.z*.417)%(VERDE+ROJO)
-export const paso=(cruce,t)=>(t+desfase(cruce))%(VERDE+ROJO)<VERDE
-const quedaPaso=(c,t)=>VERDE-(t+desfase(c))%(VERDE+ROJO) // segundos de paso que quedan; negativo, cerrado
+// Donde además se juntan dos ramales, todos los cruces de esa unión llevan un solo ciclo, más largo, que reparte el paso entre ellos.
+const LARGO=72,UNION=new WeakMap(),verde=c=>UNION.has(c)?LARGO:VERDE
+const enCiclo=(c,t)=>{const m=UNION.get(c)??c,T=verde(c)+ROJO;return (t+abs(m.x*.731+m.z*.417))%T}
+export const paso=(cruce,t)=>enCiclo(cruce,t)<verde(cruce)
+const quedaPaso=(c,t)=>verde(c)-enCiclo(c,t) // segundos de paso que quedan; negativo, cerrado
 // La raya de espera va a RETIRO metros del borde de la calle que cruza, detrás de la cinta del guardián. Cruces tan seguidos que
 // entre uno y otro no cabe la espera (las dos calzadas de una avenida) son uno solo, con el ciclo del primero: {c,desde,hasta}.
 export const RETIRO=6.6
@@ -94,7 +96,9 @@ export function regulados(l){
 }
 // Donde se juntan dos ramales de ciclovía se turnan por corriente (no por carros).
 const TURNO=18,CAMBIO=4
-const quedaTurno=(n,f,t)=>{if(n.fases<2)return 99;const q=(t+n.des)%(n.fases*(TURNO+CAMBIO))-f*(TURNO+CAMBIO);return q>=0&&q<TURNO?TURNO-q:q>=TURNO&&q<TURNO+2.5?-.5:-9}
+const quedaTurno=(n,f,t)=>{if(n.fases<2)return 99
+ if(n.c){const L=LARGO/n.fases,q=enCiclo(n.c,t)-f*L;return q>=0&&q<L-2.5?L-2.5-q:q>=L-2.5&&q<L?-.5:-9}
+ const q=(t+n.des)%(n.fases*(TURNO+CAMBIO))-f*(TURNO+CAMBIO);return q>=0&&q<TURNO?TURNO-q:q>=TURNO&&q<TURNO+2.5?-.5:-9}
 
 const angulo=a=>{a%=TAU;return a>PI?a-TAU:a<-PI?a+TAU:a}
 const topa=(v,a,b)=>v<a?a:v>b?b:v
@@ -241,13 +245,14 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   const V=[]
   for(const l of ls){let v=guardadas.get(l.id??l);if(!v||v.src!==l){v=preparar(l);guardadas.set(l.id??l,v)}V.push(v)}
   if(guardadas.size>40)for(const [k,v] of guardadas)if(!V.includes(v)){guardadas.delete(k);if(guardadas.size<=40)break}
+  for(const v of vias)for(const h of v.hitos)for(const c of h.cs)UNION.delete(c)
   vias=V;J=nudos(V)
   for(const v of V){
    v.hitos.length=0;v.lo=v.lo0;v.hi=v.hi0
    // Un hito va de la raya `a` a la raya `b`; `s` es su centro (o el de la unión, si la calle cruza justo ahí).
    for(const g of regulados(v.src)){const d=g.desde-v.s0,h=g.hasta-v.s0;if(h>v.lo&&d<v.hi)v.hitos.push({tipo:0,s:(d+h)/2,a:d-RETIRO,b:h+RETIRO,d,h,cs:[g.c],n:null,fa:0,fb:0})}
   }
-  for(const n of J)
+  for(const n of J){n.c=null
    for(const b of n.brazos){const v=b.v;if(v.hitos.some(h=>h.n===n))continue
     // La raya de cada brazo queda donde ya no estorba a los demás ramales, aunque se junten torcidos.
     const raya=dir=>{const c=n.brazos.find(k=>k.v===v&&k.dir===dir);if(!c)return b.s;if(n.fases<2)return b.s+dir
@@ -258,6 +263,8 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     // Un ramal que muere justo en una calle con carros da la vuelta antes de cruzarla.
     if(n.brazos.length===1&&u.cs.length){u.s=b.s=b.dir<0?u.a:u.b;u.a=u.b=u.d=u.h=u.s;u.cs=[];if(b.dir<0)v.hi=u.s;else v.lo=u.s}
     v.hitos.push(u)}
+   if(n.fases>1)for(const b of n.brazos)for(const h of b.v.hitos)if(h.n===n)for(const c of h.cs){n.c??=c;UNION.set(c,n.c)}
+  }
   for(const v of V)v.hitos.sort((a,b)=>a.s-b.s)
   pedazos(V)
  }
@@ -631,7 +638,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
       if(une){let f=0;for(const k of h.n.brazos)if(k.v===v&&(k.dir===-e||h.n.brazos.length<3))f=k.fase;queda=quedaTurno(h.n,f,t)}
       q._ce=corre<=0||queda<=0
       // Entra sólo si alcanza a salir; si ya no puede frenar sin clavarse, sigue.
-      const llega=max(0,raya)/max(.8,q.v),vc=max(1,v0),cruza=min(VERDE-12,largo/vc+max(0,vc-q.v)/(1.6*q._am)),frena=q.v*q.v/(2*max(.3,raya+.3)),izq=b&&!sigue&&sin(b.a-q.a)<-.3
+      const llega=max(0,raya)/max(.8,q.v),vc=max(1,v0),cruza=min(une?26:VERDE-12,largo/vc+max(0,vc-q.v)/(1.6*q._am)),frena=q.v*q.v/(2*max(.3,raya+.3)),izq=b&&!sigue&&sin(b.a-q.a)<-.3
       let pasa=corre>0&&(q._yo===1||corre>llega+cruza-LIBRA*.3)&&(queda>0&&(q._yo===1||queda>llega*.6+min(6,cruza*.2))||izq&&queda===-.5)
       // Un perro no cruza sin su dueño.
       if(q._f===8&&g.vivo&&g._v===v&&g._e===e&&g._g===0&&g._yo===0&&(g._s-q._s)*e<h.b-h.a&&g._h===q._h)pasa=false
