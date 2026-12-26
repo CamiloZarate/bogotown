@@ -319,6 +319,16 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   const d=(o._s-centro(n))*b.dir;if(d>16)return NaN
   return o._e===-b.dir?-d:PI*R+d
  }
+ // Desde adentro de una curva, lo que hay adelante se mide a lo largo de ella: O[4] metros por recorrer, O[5] a la derecha.
+ function enCurva(q,x,z){
+  let m=1e9,ad=0,la=0,ax=q.x,az=q.z,l=0
+  for(let k=0;k<=5;k++){
+   const f=q._q/q._gl;bez(q,f+(1-f)*k/5);l+=hypot(O[0]-ax,O[1]-az);ax=O[0];az=O[1]
+   const c=1/(hypot(O[2],O[3])||1),tx=O[2]*c,tz=O[3]*c,dx=x-ax,dz=z-az,e=dx*tx+dz*tz,d=dx*dx+dz*dz
+   if(d<m||k===5&&e>0){m=d;ad=(k?l:0)+e;la=-dx*tz+dz*tx}
+  }
+  O[4]=ad;O[5]=la
+ }
  // ---- quién está cerca, visto desde q: a lo largo de la línea si van por la misma, en línea recta si no
  function vecinos(q,tx,tz){
   let n=0;const va=q._v,recta=q._g===2,pn=q._pn,px=pn?doblez(q,pn,max(.6,q._u)):NaN,x=q.x,z=q.z,e=q._e,s=q._s,u=q._u,lej=6+q.v*3.6
@@ -333,13 +343,14 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    else if(!recta&&o._g!==2&&o._v===va){
     ad=(o._s-s)*e;if(o._e===e){la=o._u-u;ve=o.v;vl=o._w;me=o._m-u}else{la=-o._u-u;ve=-o.v;vl=-o._w;me=-o._m-u}
    }else{
-    const sa=sin(o.a),ca=-cos(o.a);ad=dx*tx+dz*tz;la=-dx*tz+dz*tx;ve=o.v*(sa*tx+ca*tz);vl=o.v*(-sa*tz+ca*tx);me=la+vl*1.2
+    const sa=sin(o.a),ca=-cos(o.a);if(recta&&dx*dx+dz*dz<200){enCurva(q,o.x,o.z);ad=O[4];la=O[5]}else{ad=dx*tx+dz*tz;la=-dx*tz+dz*tx}
+    ve=o.v*(sa*tx+ca*tz);vl=o.v*(-sa*tz+ca*tx);me=la+vl*1.2
    }
    if(ad>lej||ad<-14)continue
    ND[n]=ad;NL[n]=la;NV[n]=ve;NW[n]=vl;NM[n]=me;NH[n]=o._hl;NR[n]=o._r;NI[n++]=j
   }
   if(jug.hay){const dx=jug.x-x,dz=jug.z-z;if(dx*dx+dz*dz<900){
-   let ad=dx*tx+dz*tz,la=-dx*tz+dz*tx
+   let ad=dx*tx+dz*tz,la=-dx*tz+dz*tx;if(recta){enCurva(q,jug.x,jug.z);ad=O[4];la=O[5]}
    if(!recta)for(let k=0;k<jug.nv;k++)if(jug.v[k]===va){ad=(jug.s[k]-s)*e;la=jug.d[k]*e-u}
    const ve=jug.vx*tx+jug.vz*tz,vl=-jug.vx*tz+jug.vz*tx
    if(ad<lej+4&&ad>-12&&n<M){ND[n]=ad;NL[n]=la;NV[n]=ve;NW[n]=vl;NM[n]=la+vl*.9;NH[n]=jug.hl;NR[n]=jug.r+.12;NI[n++]=-1}}}
