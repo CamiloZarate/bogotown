@@ -267,7 +267,8 @@ const celda=i=>[(i%4)*256,floor(i/4)*200,256,i===4?200:178]
 const FALDON=[512,200,256,128],CENEFA=[512,330,256,38],CENEFA2=[768,330,256,38],FALDON2=[768,200,256,128],CINTA=[0,404,512,14],CENEFA3=[512,372,256,38],CENEFA4=[768,372,248,38],FALDON3=[0,424,184,84],ARCO=[192,424,512,64]
 function* lamina(T,telefono){
  const escala=telefono?.5:1,c=document.createElement('canvas');c.width=LA*escala;c.height=LB*escala
- const k=c.getContext('2d');k.scale(escala,escala);k.fillStyle='#fff';k.fillRect(0,0,LA,LB)
+ yield
+ const k=c.getContext('2d',{willReadFrequently:true});k.scale(escala,escala);k.fillStyle='#fff';k.fillRect(0,0,LA,LB)
  const letra=(t,x,y,em,color,op={},eje=0,angosto=1)=>{
   const {ancho,piezas}=trazar(t,em,op);k.fillStyle=color;k.beginPath()
   const x0=eje?x-ancho*angosto/2:x
@@ -417,32 +418,37 @@ function naranjas(o,x,y,z,nx,nz,r,c,s){const f=azar(s);for(let h=0;h<2;h++)for(l
 // Prensa de palanca para naranjas.
 function prensa(o,x,y,z){o.tubo(0x9da2a6,x,y+.015,z,.1,.03,10);o.barra(0x8d9296,[x,y,z+.07],[x,y+.46,z+.07],.018,7);o.tubo(0xb7bbbe,x,y+.2,z,.055,.06,10,.07);o.tubo(0xb7bbbe,x,y+.33,z,.05,.06,10,.03);o.barra(0x8d9296,[x,y+.46,z+.07],[x,y+.44,z-.02],.016,6);o.barra(0x2b2c2e,[x,y+.46,z+.07],[x+.2,y+.7,z-.02],.013,6);o.bola(0xb42025,x+.2,y+.71,z-.02,.024)}
 function vasos(o,x,y,z,n,c){for(let i=0;i<n;i++){const X=x+(i%4)*.1,Z=z+floor(i/4)*.1;o.tubo(c,X,y+.06,Z,.03,.12,8,.039);o.tubo(0xf6f6f2,X,y+.122,Z,.04,.006,8)}}
-function puesto(o,tipo,cerca){
+function* puesto(o,tipo,cerca){
  const Y=.93
  if(tipo===0){
   // Módulo amarillo de alimentos y bebidas.
   carpa(o,0xf5cb1e,CENEFA,cerca);mostrador(o,FALDON,0xf7cf22,cerca)
-  if(cerca){botellas(o,-.78,Y,-.72,4,0xb9d8e6,0x2f6bc4,1);botellas(o,-.78,Y,-.6,4,0x3b1c14,0xc7322c,1);prensa(o,.08,Y,-.62);naranjas(o,.4,Y,-.8,5,3,.04,[0xf0891c,0xea7d17,0xf39a2c],7);vasos(o,-.36,Y,-.78,4,0xf2a43a)
+  yield
+  if(cerca){botellas(o,-.78,Y,-.72,4,0xb9d8e6,0x2f6bc4,1);botellas(o,-.78,Y,-.6,4,0x3b1c14,0xc7322c,1);prensa(o,.08,Y,-.62);naranjas(o,.4,Y,-.8,5,3,.04,[0xf0891c,0xea7d17,0xf39a2c],7);vasos(o,-.36,Y,-.78,4,0xf2a43a);yield
    o.caja(0x2f6bc4,.55,.2,.35,.6,.4,.4);o.caja(0xf3f3ef,.55,.42,.35,.62,.05,.42)}
  }else if(tipo===1){
   // Carpa blanca de los módulos viejos: fruta picada, salpicón y jugos, con canastas de naranja.
   carpa(o,0xecebe6,CENEFA3,cerca,false);mostrador(o,FALDON2,0xf1f0ea,cerca)
-  if(cerca){naranjas(o,-.8,Y,-.82,5,4,.042,[0xf0891c,0xea7d17,0xf39a2c],3);vasos(o,-.3,Y,-.8,8,0xe0503c);vasos(o,.14,Y,-.8,4,0xf2c33a);prensa(o,.68,Y,-.62)
+  yield
+  if(cerca){naranjas(o,-.8,Y,-.82,5,4,.042,[0xf0891c,0xea7d17,0xf39a2c],3);vasos(o,-.3,Y,-.8,8,0xe0503c);vasos(o,.14,Y,-.8,4,0xf2c33a);prensa(o,.68,Y,-.62);yield
    for(const [x,c] of [[.3,0xd8433a],[.46,0xf2a43a]]){o.tubo(0xcfe0e4,x,Y+.12,-.55,.07,.24,10);o.tubo(c,x,Y+.1,-.55,.072,.18,10);o.tubo(0xf3f3ef,x,Y+.25,-.55,.074,.02,10)}
    for(const [x,z] of [[-.62,.2],[-.62,.62]]){o.caja(0xc0392b,x,.16,z,.5,.32,.36);naranjas(o,x-.17,.3,z-.11,5,3,.044,[0xf0891c,0xea7d17],9)}}
  }else if(tipo===2){
   // Taller: carpa roja sin paredes, mesa, herramienta, bicicleta en el caballete, otra volteada e inflador.
   carpa(o,0xb8242c,CENEFA2,cerca,false)
   o.caja(0x6f7376,-.45,.74,.45,1,.03,.55);if(cerca)for(const x of [-.9,0])for(const z of [.22,.68])o.barra(0x55585b,[x,.74,z],[x,0,z],.014,4)
+  yield
   if(cerca){
    o.caja(0xb42025,-.7,.86,.45,.4,.2,.22);o.caja(0x2b2c2e,-.7,.98,.45,.2,.03,.03);for(let i=0;i<4;i++)o.caja(0x9da2a6,-.35+i*.07,.765,.42,.02,.015,.18,0,.2*i);o.tubo(0x2c6e49,.0,.8,.5,.03,.1,8)
    for(let i=0;i<3;i++)rueda(o,-.45+.12*i,1.75,.95,.33,false)
+   yield
    bicicleta(o,.35,.62,-.3,0xc9222b,false);o.barra(0x2b2c2e,[.35,0,-.3],[.35,1.05,-.3],.022,7);for(const [x,z] of [[.75,-.3],[.15,.02],[.15,-.62]])o.barra(0x2b2c2e,[.35,.12,-.3],[x,.0,z],.014,5)
    o.tubo(0x2b2c2e,-.72,.02,-.62,.09,.03,8);o.tubo(0xd8a51c,-.72,.3,-.62,.022,.52,8);o.barra(0x9da2a6,[-.72,.5,-.62],[-.72,.72,-.62],.008,5);o.barra(0x17181b,[-.86,.72,-.62],[-.58,.72,-.62],.014,6)
   }
  }else{
   // Punto de hidratación: carpa blanca, botellones y una mesa azul.
   carpa(o,0xf1f0ec,CENEFA4,cerca);mostrador(o,FALDON3,0x1f6fb5,cerca)
+  yield
   if(cerca){for(const x of [-.6,-.2]){o.tubo(0x8fc4de,x,Y+.2,-.62,.135,.36,12);o.tubo(0x8fc4de,x,Y+.41,-.62,.13,.07,12,.05);o.tubo(0x2f6bc4,x,Y+.46,-.62,.045,.04,8)}vasos(o,.2,Y,-.8,8,0xe9f3f7);botellas(o,.2,Y,-.55,6,0xb9d8e6,0x2f6bc4,1);o.caja(0x2f6bc4,.4,.2,.4,.7,.4,.45);o.caja(0xf3f3ef,.4,.42,.4,.72,.05,.47)}
  }
 }
@@ -494,11 +500,16 @@ export function calle({T,scene,altura,telefono=false,paso=pasoFlujo,traer=traerG
  }
  // --- Lo quieto. El taller arma cada pieza en su turno: ninguna pasa de unos milisegundos.
  const o=taller(T),piezas=new Map(),recetas=[['cono',c=>cono(o,c?14:5)],...VALLAS.map((_,i)=>['valla'+i,c=>valla(o,i,c)]),['cinta',c=>cinta(o,c?8:4)],...[0,1,2,3].map(i=>['puesto'+i,c=>puesto(o,i,c)]),['recreovia',c=>recreovia(o,c)]]
- let muebles=null,mapa=null,pintando=null,hechas=[]
+ let muebles=null,mapa=null,pintando=null,armando=null,hechas=[]
  function fabricar(){
   if(muebles)return true
   const i=hechas.length
-  if(i<recetas.length*2){recetas[i>>1][1](!(i&1));hechas.push(o.listo());return false}
+  if(i<recetas.length*2){
+   // Los puestos se arman por partes.
+   if(!armando){armando=recetas[i>>1][1](!(i&1));if(armando?.next)return false}
+   if(armando?.next&&!armando.next().done)return false
+   armando=null;hechas.push(o.listo());return false
+  }
   if(!mapa){pintando??=lamina(T,telefono);const r=pintando.next();if(r.done)mapa=r.value;return false}
   const material=new T.MeshLambertMaterial({map:mapa,vertexColors:true,side:T.DoubleSide});material.name='Señalización de ciclovía'
   let nv=0;for(const g of hechas)nv+=g.attributes.position.count
