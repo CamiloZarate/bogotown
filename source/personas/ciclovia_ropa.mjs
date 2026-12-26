@@ -122,7 +122,7 @@ export function pintar(q,ropa,isla,piel){
     const i=y*L+x,dentro=wa>=0&&wb>=0&&wc>=0;if(visto[i]===2||visto[i]===1&&!dentro)continue
     visto[i]=dentro?2:1
     const p=[0,1,2].map(k=>q.P[3*id[0]+k]*wa+q.P[3*id[1]+k]*wb+q.P[3*id[2]+k]*wc),n=[0,1,2].map(k=>q.N[3*id[0]+k]*wa+q.N[3*id[1]+k]*wb+q.N[3*id[2]+k]*wc)
-    const pliegue=max(.35,min(1.6,Y[i]/max(.03,medio[i])))
+    const lisa=ropa.sinCinturon&&p[1]>q.rep[0][1]-.045*alto&&zona==='pierna',pliegue=lisa?1:max(.35,min(1.6,Y[i]/max(.03,medio[i])))
     const brazo=pesoDe(q,id[wa>.5?0:wb>.5?1:2],[5,6,7,8,9,10])
     const r=ropa.pinta({zona,p,n,pliegue,brazo,alto,Y:Y[i],prom,rgb:[f[4*i],f[4*i+1],f[4*i+2]],piel,grises,q,lugar:que=>lugar(q,...p,que),isla:s})
     if(r)poner(i,r[0],r[1])
@@ -166,7 +166,7 @@ const zapato=(o,claro)=>{
 }
 export const prendas={
  // Ciclista de ruta: camiseta de manga corta, bicicletero negro, medias.
- licra:({manga=.78,muslo=.86,media=1.62,larga=false,zapatos=.12,franja=true}={})=>({pierna:.12,brazo:larga?.1:.55,talle:.93,pinta(o){
+ licra:({manga=.78,muslo=.86,media=1.62,larga=false,zapatos=.12,franja=true}={})=>({sinCinturon:true,pierna:.12,brazo:larga?.1:.55,talle:.93,pinta(o){
   if(o.zona==='pie')return o.p[1]/o.alto>.085?[o.grises(.9*o.pliegue**.4),0]:zapato(o,zapatos)
   if(o.zona==='pierna'){
    const {t,r}=o.lugar('pierna')
@@ -189,7 +189,7 @@ export const prendas={
   return [tela(o,.5,.55),1]
  }}),
  // Para correr: camiseta técnica y pantaloneta o licra larga, tenis.
- trote:({larga=true,manga=.8,corto=.72,licra=false,zapatos=.7,media=1.82,foto=false}={})=>({pierna:licra?.12:corto-.02,brazo:larga||foto?null:manga-.05,talle:licra?.95:1,pinta(o){
+ trote:({larga=true,manga=.8,corto=.72,licra=false,zapatos=.7,media=1.82,foto=false}={})=>({sinCinturon:true,pierna:licra?.12:corto-.02,brazo:larga||foto?null:manga-.05,talle:licra?.95:1,pinta(o){
   if(o.zona==='pie')return zapato(o,zapatos)
   if(o.zona==='pierna'){
    const {t,r}=o.lugar('pierna')
