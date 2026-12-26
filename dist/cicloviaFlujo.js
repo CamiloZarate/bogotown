@@ -757,6 +757,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   for(let i=0;i<n;i++){
    const j=NI[i],o=j>=0?A[j]:null,mio=o&&o.lider===q.lider,ad=ND[i],ju=q._hl+NH[i];if(ad<=0)continue
    if(mio&&(q.clase==='perro'||o.clase==='perro'||abs(NL[i])>q._r+NR[i]+.03))continue
+   if(o&&q._bl>7&&(o._v!==v||q._g===2||o._g===2))continue // dos trancados en una unión: se escurren uno junto al otro
    if(o&&q._g===2&&q._ge===q._go&&q._vu===null&&o._g===0&&o.v<.6)continue // le están abriendo campo: da la vuelta sin titubear
    const hueco=ad-ju,vj=NV[i],cierra=q.v-vj,an=q._r+NR[i]+(j===-1?.22:.07),la=NL[i],tt=cierra>.05?max(0,hueco)/cierra:9
    // Dónde estará cada uno, de lado, cuando lo alcance.
@@ -827,6 +828,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  function choca(q,x,z,a,ax,az,aa){
   for(let k=0;k<q._nj;k++){const o=A[q._j[k]];if(!o.vivo)continue;const dx=o.x-x,dz=o.z-z;if(dx>2||dx<-2||dz>2||dz<-2)continue
+   if(q._bl>7&&(o._v!==q._v||q._g===2||o._g===2))continue
    // Cuánto se aprietan: nada, salvo un perro con su dueño, una familia dando la vuelta, o dos que llevan rato trancados en una unión.
    const suyo=o.lider===q.lider,ap=(q._f===8||o._f===8)&&suyo?.55:suyo&&q._cr&&(q._g===2||o._g===2)&&q._bl<12?.5:(q._bl>5||o._bl>5)&&(q._g===2||o._g===2||o._v!==q._v)?(q._bl>12||o._bl>12?.25:.5):q._g===2&&o._g===2&&o._go===q._go&&o._ge===q._ge&&o._q/o._gl<q._q/q._gl||q._cr&&q._g===2&&q._ge===q._go&&q._q<q._gl*.3?.78:1,d=toca(x,z,a,q._hl,q._r*ap,o);if(d<.004&&d<toca(ax,az,aa,q._hl,q._r*ap,o)-1e-7)return true}
   return false
