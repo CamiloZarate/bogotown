@@ -8,6 +8,8 @@ import {offsetPuente} from './viaductos.js'
 import {offsetPaso,pasoDeRuta} from './desniveles.js'
 import {mergeGeometries} from './BufferGeometryUtils.js'
 import {trazar} from './letrasTrazo.js'
+// La raya de espera y qué cruces cuentan como uno solo: la misma regla que mueve a las bicicletas.
+import {RETIRO,regulados,paso as pasoFlujo} from './cicloviaFlujo.js'
 const {abs,atan2,ceil,cos,floor,hypot,max,min,round,sin,PI}=Math
 
 // Gente de turno en cada tramo un domingo (IDRD, geojson oficial): guardianes, servidores sociales y policías.
@@ -15,6 +17,8 @@ export const TURNO={TRM01:[20,26,5],TRM02:[17,6,5],TRM03:[15,0,2],TRM04:[18,2,2]
  TRM09:[17,7,5],TRM10:[18,7,3],TRM11:[12,0,0],TRM12:[15,3,8],TRM13:[18,14,5],TRM14:[15,9,0],TRM15:[12,0,3],TRM16:[21,0,2]}
 // Metros entre conos, entre avisos, entre grupos de puestos; largo del pedazo que se arma de una vez.
 const CONO=9.3,AVISO=112,GRUPO=300,PEDAZO=48
+// Puntos fijos de RecreoVía junto a la ruta: x, z y rumbo hacia el que mira la tarima.
+export const RECREOVIA=[[1397.5,6002,-1.18],[76,490,PI/2]]
 const hash=(...n)=>{let h=0x9e3779b1;for(const v of n){h=Math.imul(h^(round(v*10)|0),0x85ebca6b);h^=h>>>13}h=Math.imul(h,0xc2b2ae35);return (h^h>>>16)>>>0}
 const texto=s=>{let h=0;for(let i=0;i<s.length;i++)h=Math.imul(h,31)+s.charCodeAt(i)|0;return h}
 
@@ -27,23 +31,6 @@ export function piso(altura,x,z,a,desnivel){
  const bajo=pasoDeRuta(x,z,a)
  if(bajo<-.05)return h+bajo+.19
  return h+(calleCercana(x,z)[0]<0?.19:.315)
-}
-export const PASO_BICIS=40,PASO_CARROS=20
-/** Ciclo propio del cruce mientras no se entregue el de cicloviaFlujo.js: true si pasan las bicicletas. */
-export const pasoPropio=(c,t)=>((t+(hash(c.x,c.z)%60))%(PASO_BICIS+PASO_CARROS))<PASO_BICIS
-
-// Las bicicletas esperan detrás de la cebra y de su línea: metros desde el borde de la calle que cruza hasta la cinta.
-export const RETIRO=6.6
-/** Cruces regulados tan seguidos que entre uno y otro no cabe la espera (las dos calzadas de una avenida) son uno solo, con el
- *  ciclo del primero: {c,desde,hasta} en metros de la línea. */
-export function regulados(l){
- const g=[]
- for(const c of l.cruces??[]){
-  if(!c.principal)continue
-  const a=c.s-(c.ancho||8)/2,b=c.s+(c.ancho||8)/2,u=g.at(-1)
-  if(u&&a-u.hasta<2*RETIRO+4)u.hasta=max(u.hasta,b);else g.push({c,desde:a,hasta:b})
- }
- return g
 }
 
 // ---------------------------------------------------------------------------
@@ -107,6 +94,16 @@ export function planear(l,s0,s1,altura,{telefono=false}={}){
  }
 for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,hash(clave,g.c.s,7))
  puestos()
+ for(const [x,z,a] of RECREOVIA){
+  // Cada tarima es del pedazo de calle más cercano.
+  punto(l,(s0+s1)/2,q);if(hypot(x-q.x,z-q.z)>90)continue
+  let m=Infinity,donde=0;for(let s=max(0,s0-100);s<=min(n,s1+100);s+=8){punto(l,s,q);const d=hypot(x-q.x,z-q.z);if(d<m){m=d;donde=s}}
+  if(m>75||donde<s0||donde>=s1)continue
+  poner('recreovia',x,z,a);const C=cos(a),S=sin(a)
+  for(const [i,j,I,J,r] of [[-3,.2,-3,.21,.5],[3,.2,3,.21,.5],[-1.6,1.25,1.6,1.25,1.15]])solidos.push({x:x+C*i-S*j,z:z+S*i+C*j,X:x+C*I-S*J,Z:z+S*I+C*J,r})
+  gente.push({quien:1,x:x-S*.9+C*.3,z:z+C*.9+S*.3,a,gesto:4,alza:.53})
+ }
+ for(const g of gente)solidos.push({x:g.x,z:g.z,r:.28})
  return {cosas,gente,cerradas,solidos}
 
  function capsula(x,z,a,l2,r){const X=cos(a)*l2,Z=sin(a)*l2;return {x:x-X,z:z-Z,X:x+X,Z:z+Z,r}}
@@ -178,8 +175,8 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
    if(semi>=3.4){const f=X0+Nx*(w-.55*Math.sign(w)),g=Z0+Nz*(w-.55*Math.sign(w));poner('valla'+(d>0?5:1),f+U*d*1.4,g+V*d*1.4,atan2(U*d,-V*d),{desnivel});solidos.push(capsula(f+U*d*1.4,g+V*d*1.4,mira,.62,.12))}
    // Gente: el guardián en el eje con la paleta; servicio social al otro costado; policía donde los hay.
    const suerte=(h>>>(d>0?3:9))%100
-   gente.push({quien:suerte%3,x:X0+Nx*.75*llega-U*d*.9,z:Z0+Nz*.75*llega-V*d*.9,a:atan2(U*d,-V*d),cruce:c,desnivel})
-   if(turno[1]&&suerte<30+turno[1]*4)gente.push({quien:3+suerte%2,x:X0+Nx*(o-.75*llega)-U*d*.7,z:Z0+Nz*(o-.75*llega)-V*d*.7,a:atan2(U*d,-V*d),cruce:c,desnivel})
+   gente.push({quien:suerte%3,x:X0+Nx*.12*llega-U*d*.75,z:Z0+Nz*.12*llega-V*d*.75,a:atan2(U*d,-V*d),cruce:c,desnivel})
+   if(turno[1]&&abs(o)>2.1&&suerte<30+turno[1]*4)gente.push({quien:3+suerte%2,x:X0+Nx*(o-.15*llega)-U*d*.7,z:Z0+Nz*(o-.15*llega)-V*d*.7,a:atan2(U*d,-V*d),cruce:c,desnivel})
    if(d>0&&suerte<turno[2]*14)gente.push({quien:7,x:X0+Nx*(w-.5*Math.sign(w))-U*d*.4,z:Z0+Nz*(w-.5*Math.sign(w))-V*d*.4,a:mira+.5,gesto:1,desnivel})
   }
  }
@@ -198,7 +195,7 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
      const [,hasta,doble]=franja(q.x,q.z,nx,nz,e,8);if(hasta-e<(doble?2.9:4.6))continue
      const d=e+(doble?(hasta-e)/2:1.55),x=q.x+nx*d,z=q.z+nz*d
      let cabe=true
-     for(const [i,j] of [[-1.15,-1.1],[1.15,-1.1],[-1.15,1.1],[1.15,1.1],[0,0]]){const X=x+u*i+nx*j,Z=z+v*i+nz*j;if(via(X,Z)<.12||bloqueo(X,Z,.35,null,false)){cabe=false;break}}
+     for(let m=0;m<25&&cabe;m++){const i=((m*7)%5-2)*.58,j=(floor(m/5)-2)*.55,X=x+u*i+nx*j,Z=z+v*i+nz*j;if(via(X,Z)<.1||bloqueo(X,Z,.32,null,false))cabe=false}
      // En el andén, por detrás debe caber quien camina.
      if(cabe&&!doble)for(const i of [-1.2,0,1.2])if(bloqueo(x+u*i+nx*2.1,z+v*i+nz*2.1,.5,null,false)){cabe=false;break}
      if(!cabe)continue
@@ -206,7 +203,7 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
      const mira=atan2(-nx,nz),k=hash(clave,g,puestos,5),tipo=puestos===1&&h%2?2:['0','0','1','3','1'][k%5]
      poner('puesto'+tipo,x,z,mira);ultimo=s;puestos++
      solidos.push(capsula(x,z,mira,.75,.75))
-     const atras=tipo==2?-.2:.42,al=tipo==2?1.05:(k>>>4)%5*.1-.2
+     const atras=tipo==2?-.2:.02,al=tipo==2?1.05:(k>>>4)%5*.1-.2
      gente.push(tipo==2?{quien:6,x:x+cos(mira)*1.35,z:z+sin(mira)*1.35,a:mira-1.2,gesto:4}:{quien:5+(k>>>3)%2,x:x-sin(mira)*atras+cos(mira)*al,z:z+cos(mira)*atras+sin(mira)*al,a:mira,gesto:4})
     }
     if(puestos)break
@@ -220,7 +217,7 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
 const LA=1024,LB=512,BLANCO=[1020/LA,508/LB]
 const VALLAS=[['derecha',1.15,.8],['guardian',1.15,.8],['despacio',1.15,.8],['cerrada',1.15,.8],['nocarros',.85,.92],['horario',1.15,.8]]
 const celda=i=>[(i%4)*256,floor(i/4)*200,256,i===4?200:178]
-const FALDON=[512,200,256,128],CENEFA=[512,330,256,38],CENEFA2=[768,330,256,38],FALDON2=[768,200,256,128],CINTA=[0,404,512,14],CENEFA3=[512,372,256,38],PENDON=[0,420,1,1]
+const FALDON=[512,200,256,128],CENEFA=[512,330,256,38],CENEFA2=[768,330,256,38],FALDON2=[768,200,256,128],CINTA=[0,404,512,14],CENEFA3=[512,372,256,38],CENEFA4=[768,372,248,38],FALDON3=[0,424,184,84],ARCO=[192,424,512,64]
 function lamina(T,telefono){
  const escala=telefono?.5:1,c=document.createElement('canvas');c.width=LA*escala;c.height=LB*escala
  const k=c.getContext('2d');k.scale(escala,escala);k.fillStyle='#fff';k.fillRect(0,0,LA,LB)
@@ -277,7 +274,10 @@ function lamina(T,telefono){
  {const [x,y,w,h]=FALDON2;k.fillStyle='#f1f0ea';k.fillRect(x,y,w,h);k.fillStyle='#e8762c';for(const [a,b,r] of [[42,64,24],[66,84,18]]){k.beginPath();k.arc(x+a,y+b,r,0,7);k.fill()}k.fillStyle='#f7b45a';k.beginPath();k.arc(x+42,y+64,17,0,7);k.fill();k.strokeStyle='#e8762c';k.lineWidth=2;for(let i=0;i<4;i++){const a=i*PI/4;k.beginPath();k.moveTo(x+42-17*cos(a),y+64-17*sin(a));k.lineTo(x+42+17*cos(a),y+64+17*sin(a));k.stroke()}letra('JUGO DE NARANJA',x+164,y+52,16,'#c4501a',{negrita:true},1,.95);letra('SALPICÓN · FRUTA',x+164,y+80,15,'#2f7a3a',{negrita:true},1,.95);letra('MANDARINA',x+164,y+104,13,'#c4501a',{negrita:true},1)}
  {const [x,y,w,h]=CENEFA2;k.fillStyle='#b8242c';k.fillRect(x,y,w,h);letra('TALLER · DESPINCHE',x+w/2,y+26,17,'#fff',{negrita:true},1)}
  {const [x,y,w,h]=CENEFA3;k.fillStyle='#f1f0ea';k.fillRect(x,y,w,h);letra('FRUTA Y JUGOS',x+w/2,y+26,17,'#2f7a3a',{negrita:true},1)}
- {const [x,y,w,h]=CINTA;k.fillStyle='#f6cc1f';k.fillRect(x,y,w,h);k.fillStyle='#e0892a';for(let i=0;i<8;i++){const a=x+8+i*64;k.fillRect(a,y+4,20,2);k.fillRect(a,y+8,14,2);k.beginPath();k.arc(a+36,y+7,4,0,7);k.fill()}}
+ {const [x,y,w,h]=CENEFA4;k.fillStyle='#1f6fb5';k.fillRect(x,y,w,h);letra('HIDRATACIÓN',x+w/2,y+27,18,'#fff',{negrita:true},1)}
+ {const [x,y,w,h]=FALDON3;k.fillStyle='#1f6fb5';k.fillRect(x,y,w,h);k.fillStyle='#8fd0f2';k.beginPath();k.moveTo(x+34,y+12);k.bezierCurveTo(x+66,y+48,x+52,y+72,x+34,y+72);k.bezierCurveTo(x+16,y+72,x+2,y+48,x+34,y+12);k.fill();letra('AGUA',x+116,y+44,30,'#fff',{negrita:true},1);letra('PARA LA RUTA',x+116,y+66,12,'#fff',{negrita:true},1)}
+ {const [x,y,w,h]=ARCO;k.fillStyle='#c4202a';k.fillRect(x,y,w,h);letra('BIENVENIDOS A LA RECREOVÍA',x+w/2,y+44,30,'#fff',{negrita:true},1,.94)}
+ {const [x,y,w,h]=CINTA;k.fillStyle='#ffd91c';k.fillRect(x,y,w,h);k.fillStyle='#efa92a';for(let i=0;i<8;i++){const a=x+8+i*64;k.fillRect(a,y+4,20,2);k.fillRect(a,y+8,14,2);k.beginPath();k.arc(a+36,y+7,4,0,7);k.fill()}}
  const m=new T.CanvasTexture(c);m.colorSpace=T.SRGBColorSpace;m.anisotropy=telefono?2:8;m.flipY=false
  if(telefono)m.onUpdate=()=>{m.onUpdate=null;c.width=c.height=0;m.source.data={width:LA/2,height:LB/2}}
  return m
@@ -339,7 +339,7 @@ function cinta(o,n){
 }
 // Carpa de punta 2×2: cuatro patas, cenefa, techo y paredes con franja negra.
 function carpa(o,tela,cenefa,cerca,paredes=true){
- const W=1.02,H=2.12,C=.3,P=2.92,n=cerca?6:3,blanco=0xe9e8e3
+ const W=1.02,I=.94,H=2.12,C=.3,P=2.92,n=cerca?6:3,blanco=0xe9e8e3
  for(const x of [-W,W])for(const z of [-W,W])o.barra(0xd9dadb,[x*.985,-.12,z*.985],[x*.985,H+C-.03,z*.985],.02,n)
  const e=[[-W,-W],[W,-W],[W,W],[-W,W]],q=[[-.34,-.34],[.34,-.34],[.34,.34],[-.34,.34]]
  for(let i=0;i<4;i++){
@@ -350,7 +350,7 @@ function carpa(o,tela,cenefa,cerca,paredes=true){
   // Por dentro la cenefa es tela lisa: el letrero no se lee al revés.
   const m=.985;o.paño(tela,[a*m,H,b*m],[c*m,H,d*m],[c*m,H+C,d*m],[a*m,H+C,b*m])
  }
- if(cerca)for(const [a,b] of [[[-W,H+.05,-W],[W,H+.32,-W]],[[-W,H+.32,-W],[W,H+.05,-W]],[[-W,H+.05,W],[W,H+.32,W]],[[-W,H+.32,W],[W,H+.05,W]]])o.barra(0xaeb0b2,a,b,.009,4)
+ if(cerca)for(const [a,b] of [[[-W,H+.05,-I],[W,H+.32,-I]],[[-W,H+.32,-I],[W,H+.05,-I]],[[-W,H+.05,I],[W,H+.32,I]],[[-W,H+.32,I],[W,H+.05,I]],[[-I,H+.05,-W],[-I,H+.32,W]],[[I,H+.05,-W],[I,H+.32,W]]])o.barra(0xaeb0b2,a,b,.009,4)
  if(!paredes)return
  const muro=(a,b)=>{const p=(t,y)=>[a[0]+(b[0]-a[0])*t,y,a[1]+(b[1]-a[1])*t];o.paño(blanco,p(0,.12),p(1,.12),p(1,1.62),p(0,1.62));o.paño(0x202226,p(0,1.62),p(1,1.62),p(1,1.86),p(0,1.86));o.paño(blanco,p(0,1.86),p(1,1.86),p(1,H+.04),p(0,H+.04))}
  muro([W*.97,W*.97],[-W*.97,W*.97]);muro([-W*.97,W*.97],[-W*.97,-W*.2]);muro([W*.97,-W*.2],[W*.97,W*.97])
@@ -392,9 +392,19 @@ function puesto(o,tipo,cerca){
   }
  }else{
   // Punto de hidratación: carpa blanca, botellones y una mesa azul.
-  carpa(o,0xf1f0ec,CENEFA3,cerca);mostrador(o,FALDON2,0xf1f0ea,cerca)
+  carpa(o,0xf1f0ec,CENEFA4,cerca);mostrador(o,FALDON3,0x1f6fb5,cerca)
   if(cerca){for(const x of [-.6,-.2]){o.tubo(0x8fc4de,x,Y+.2,-.62,.135,.36,12);o.tubo(0x8fc4de,x,Y+.41,-.62,.13,.07,12,.05);o.tubo(0x2f6bc4,x,Y+.46,-.62,.045,.04,8)}vasos(o,.2,Y,-.8,8,0xe9f3f7);botellas(o,.2,Y,-.55,6,0xb9d8e6,0x2f6bc4,1);o.caja(0x2f6bc4,.4,.2,.4,.7,.4,.45);o.caja(0xf3f3ef,.4,.42,.4,.72,.05,.47)}
  }
+}
+// Tarima de la RecreoVía: arco inflable rojo, piso de medio metro, telón, dos parlantes y un escalón. 6 m de frente.
+function recreovia(o,cerca){
+ const R=.42,n=cerca?12:6,rojo=0xc4202a,p=[[-3,.3],[-3,2.9],[-2.55,3.55],[-1.9,3.8],[1.9,3.8],[2.55,3.55],[3,2.9],[3,.3]]
+ for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i];o.barra(rojo,[a[0],a[1],.2],[b[0],b[1],.2],R,n);if(cerca&&i<p.length-1)o.bola(rojo,b[0],b[1],.2,R*.995,12,8)}
+ for(const x of [-3,3])o.tubo(0x8f1820,x,.16,.2,R*1.12,.32,n)
+ const z=.2-R-.012;o.cartel(ARCO,[[2.1,3.44,z],[-2.1,3.44,z],[-2.1,4.02,z],[2.1,4.02,z]])
+ o.caja(0x26282c,0,.25,1.25,4.9,.5,2.3);o.caja(0x3a3d42,0,.515,1.25,5,.03,2.4);o.caja(0x26282c,-1.6,.12,-.05,1,.24,.36)
+ o.paño(0xb01c26,[-2.5,.5,2.38],[2.5,.5,2.38],[2.5,3.3,2.38],[-2.5,3.3,2.38])
+ for(const x of [-2.05,2.05]){o.caja(0x17181b,x,1.12,.5,.5,1.15,.45);if(cerca)for(const y of [.85,1.35])o.tubo(0x3c3f44,x,y,.27,.17,.02,14,.17,PI/2)}
 }
 function rueda(o,x,y,z,r,radios=true){
  o.poner(new o.T.TorusGeometry(r,.019,5,18),0x17181b,x,y,z);o.poner(new o.T.TorusGeometry(r-.024,.008,4,18),0xaeb2b5,x,y,z)
@@ -421,7 +431,7 @@ export function abrirGente(d){
 }
 const QUIETO=0,ATRAS=1,PARE=2,SIGA=3
 
-export function calle({T,scene,altura,telefono=false,paso=pasoPropio,traer=traerGente}){
+export function calle({T,scene,altura,telefono=false,paso=pasoFlujo,traer=traerGente}){
  const ALCANCE=telefono?95:190,CERCA=telefono?14:34,CUPO=telefono?260:900,PERSONAS=telefono?8:26,LEJOS_GENTE=telefono?55:120,MEDIA=telefono?9:22
  const raiz=new T.Group();raiz.name='Calle en ciclovía';raiz.userData.anticiparMateriales=true;scene.add(raiz)
  const solidos=[],cerradas=[],bloques=new Map(),cola=[],M=new T.Matrix4(),X=new T.Vector3(),Y=new T.Vector3(),Z=new T.Vector3(),color=new T.Color()
@@ -433,7 +443,7 @@ export function calle({T,scene,altura,telefono=false,paso=pasoPropio,traer=traer
   m.name=nombre;m.castShadow=m.receiveShadow=true;m.sortObjects=false;m.frustumCulled=false;m.raycast=()=>{};raiz.add(m);return m
  }
  // --- Lo quieto. El taller arma cada pieza en su turno: ninguna pasa de unos milisegundos.
- const o=taller(T),piezas=new Map(),recetas=[['cono',c=>cono(o,c?14:5)],...VALLAS.map((_,i)=>['valla'+i,c=>valla(o,i,c)]),['cinta',c=>cinta(o,c?8:4)],...[0,1,2,3].map(i=>['puesto'+i,c=>puesto(o,i,c)])]
+ const o=taller(T),piezas=new Map(),recetas=[['cono',c=>cono(o,c?14:5)],...VALLAS.map((_,i)=>['valla'+i,c=>valla(o,i,c)]),['cinta',c=>cinta(o,c?8:4)],...[0,1,2,3].map(i=>['puesto'+i,c=>puesto(o,i,c)]),['recreovia',c=>recreovia(o,c)]]
  let muebles=null,mapa=null,hechas=[]
  function fabricar(){
   if(muebles)return true
@@ -514,13 +524,13 @@ void main() {
     X.set(c.X-c.x,y1-y0,c.Z-c.z);const L=X.length();Y.set(0,min(1.6,L*.42),0);Z.set(-X.z/L,0,X.x/L);M.makeBasis(X,Y,Z).setPosition(c.x,y0,c.z)
    }else{
     // Los conos no tienen rumbo de calle: la inclinación se toma con el de la línea.
-    const recto=c.que.startsWith('puesto'),a=c.a
-    if(recto){let h=Infinity;const C=cos(a),S=sin(a);for(const [i,j] of [[-1,-1],[1,-1],[-1,1],[1,1],[0,0]])h=min(h,piso(altura,c.x+C*i-S*j,c.z+S*i+C*j,b.a)+(i?.06:0));M.makeRotationY(-a).setPosition(c.x,h,c.z)}
+    const grande=c.que==='recreovia',recto=grande||c.que.startsWith('puesto'),k=grande?2.6:1,a=c.a
+    if(recto){let h=Infinity;const C=cos(a),S=sin(a);for(const [i,j] of [[-1,-1],[1,-1],[-1,1],[1,1],[0,0]])h=min(h,piso(altura,c.x+C*i*k-S*j*k,c.z+S*i*k+C*j*k,b.a)+(i?.06:0));M.makeRotationY(-a).setPosition(c.x,h,c.z)}
     else{const h=nivelar(c.x,c.z,c.que==='cono'?b.a:a,c.desnivel);M.makeBasis(X,Y,Z).setPosition(c.x,h,c.z)}
    }
    muebles.setMatrixAt(id,M);c.id=id;c.nivel=0;b.ids.push(c)
   }
-  for(const g of plan.gente){g.y=piso(altura,g.x,g.z,b.a,g.desnivel);g.fase=(hash(g.x,g.z)%100)/100;g.plaza=null}
+  for(const g of plan.gente){g.y=piso(altura,g.x,g.z,b.a,g.desnivel)+(g.alza??0);g.fase=(hash(g.x,g.z)%100)/100;g.plaza=null}
   sucio=true
   return true
  }
@@ -595,7 +605,7 @@ void main() {
   const hasta=min(lista.length,indice+80)
   for(;indice<hasta;indice++){
    const c=lista[indice];if(c.id===undefined)continue
-   const g=c.que.startsWith('puesto')?1.9:1,d2=(c.x-px)**2+(c.z-pz)**2,n=d2<(CERCA*g)**2?0:1
+   const g=c.que==='recreovia'?2.4:c.que.startsWith('puesto')?1.9:1,d2=(c.x-px)**2+(c.z-pz)**2,n=d2<(CERCA*g)**2?0:1
    if(n!==c.nivel){c.nivel=n;muebles.setGeometryIdAt(c.id,piezas.get(c.que)[n])}
    if(c.cruce){const v=!abierto(c.cruce);if(v!==c.puesta){c.puesta=v;muebles.setVisibleAt(c.id,v)}}
   }
@@ -604,6 +614,8 @@ void main() {
   raiz,solidos,cerradas,
   get listo(){return !!muebles&&!cola.length},get gente(){return !!grupo},
   get cuenta(){let n=0,g=0;for(const b of bloques.values())if(b.plan){n+=b.ids.length;g+=b.plan.gente.length}return {bloques:bloques.size,piezas:n,gente:g,plazas:plazas.filter(q=>q.g).length,cola:cola.length}},
+  // Para las pruebas: todo lo puesto en la calle.
+  get cosas(){return [...bloques.values()].flatMap(b=>b.plan?.cosas??[])},
   // El ciclo de los cruces puede llegar después (cicloviaFlujo.js).
   set paso(f){if(f)paso=f},
   mostrar(l,p){lineas=l??[];if(p){px=p.x;pz=p.z}repasar()},
