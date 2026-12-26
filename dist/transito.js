@@ -136,7 +136,7 @@ function construir(datos){
  anterior=datos.slice();anteriorCierre=cierre.revision
 }
 // Al cerrar una calzada quedan calles de un sentido que ya no llevan a ninguna parte: nadie entra a ellas.
-let anteriorCierre=0
+let anteriorCierre=0,estreno=0
 function podar(){
  const cola=[...nodos.values()].filter(n=>n.corte)
  while(cola.length){
@@ -840,6 +840,12 @@ function simular(p,dt,vecinas){
   if(fuera)q.exterior=true
   else{devolver(q);repintar=true}
  }
+ // Ciclovía: el carro que quedó adentro al abrir se va apenas no se le ve de cerca.
+ if(cierre.dentro)for(const q of traffic)if(q!==p.seat&&q.exterior&&circulando.has(q)&&cierre.dentro(q.x,q.z)){
+  const d2=(q.x-p.x)**2+(q.z-p.z)**2
+  if(estreno!==cierre.revision||d2>70**2||!enVista(q.x,q.z,p))ocultar(q)
+ }
+ estreno=cierre.revision
  if(fuera){
   if(!exterior){
    exterior=true
