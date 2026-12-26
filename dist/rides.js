@@ -508,7 +508,7 @@ export function createRides(){
   const semibatalla=real?datosAuto(real).ejes[3]:spec.tipo==='bike'?.54:.655
   // Andén oriental de la carrera 16, con la salida hacia la calzada.
   const origen={x:4.7,z:[-127,-129.6,-132.2,-144,-146.8,-149.6,-152.4,-155.2,-158,-160.8][i],a:-1.26}
-  const q={ride:true,id:i,modelo:real&&spec.real||spec.nombre,pendiente:real,tipo:spec.tipo,carga:spec.carga,dimensiones:{x:.05,z:-semibatalla,w:semibatalla},origen,...origen,obj,color:paint,tomado:false}
+  const q={ride:true,id:i,spec:i,modelo:real&&spec.real||spec.nombre,pendiente:real,tipo:spec.tipo,carga:spec.carga,dimensiones:{x:.05,z:-semibatalla,w:semibatalla},origen,...origen,obj,color:paint,tomado:false}
   obj.userData.auto=true;pose(q)
   scene.add(obj);rides.push(q)
  })
@@ -568,12 +568,24 @@ export function updateRides(player){
   considerar(q,d)
  }
  for(const q of player.movilidad?.ligeros??[])considerar(q,q.activo?Math.hypot(q.x-player.x,q.z-player.z):Infinity)
+ for(const q of ajenas)considerar(q,q.obj.visible?Math.hypot(q.x-player.x,q.z-player.z):Infinity)
  if(candidata&&vestir(candidata.obj,candidata.pendiente,candidata.color,true))candidata.pendiente=null
  // Uno por cuadro, el más lejano primero.
  else if(lejana&&vestir(lejana.obj,lejana.obj.userData.real,lejana.color,false))lejana.pendiente=lejana.obj.userData.real
  return !!candidata
 }
 const LEJOS=80
+
+// Motos y bicicletas de los demás jugadores en línea: siempre con su piloto y sin poder tomarlas.
+const ajenas=[]
+export function monturaAjena(id){
+ const spec=modelos[id];if(!spec)return null
+ const obj=build(spec,spec.color,id),real=obj.userData.real,mitad=real?datosAuto(real).ejes[3]:spec.tipo==='bike'?.54:.655
+ const q={ride:true,ajena:true,tipo:spec.tipo,pendiente:real,color:spec.color,tomado:true,obj,dimensiones:{x:.05,z:-mitad,w:mitad},x:0,z:0,a:0,nivel:0,marcha:0}
+ obj.visible=false;scene.add(obj);ajenas.push(q)
+ return q
+}
+export function quitarMonturaAjena(q){const i=ajenas.indexOf(q);if(i>=0)ajenas.splice(i,1);scene.remove(q.obj)}
 
 // Pilotos independientes. Comparten los acabados, nunca los huesos o
 // la posición de las bicicletas y motos que puede tomar el jugador.
@@ -584,7 +596,7 @@ export function pilotos(mobile){
  return flota.slice(0,mobile?8:13).map((id,i)=>{
   const spec=modelos[id],obj=build(spec,spec.color,id)
   const real=obj.userData.real,mitad=real?datosAuto(real).ejes[3]:spec.tipo==='bike'?.54:.655
-  const q={ride:true,tipo:spec.tipo,pendiente:real,color:spec.color,tomado:true,obj,dimensiones:{x:.05,z:-mitad,w:mitad},
+  const q={ride:true,spec:id,tipo:spec.tipo,pendiente:real,color:spec.color,tomado:true,obj,dimensiones:{x:.05,z:-mitad,w:mitad},
    activo:false,marcha:0,nivel:0,turno:i,espera:0,modelo:real&&spec.real||spec.nombre,carga:spec.carga}
   obj.visible=false;obj.userData.auto=true;scene.add(obj)
   return q
