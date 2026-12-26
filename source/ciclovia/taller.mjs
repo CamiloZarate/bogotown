@@ -27,7 +27,7 @@ export class Taller{
   this.mat={c:[color>>16&255,color>>8&255,color&255].map(lineal),a:[uno,rug,metal,dos]};return this
  }
  // Lo mismo a los dos lados del plano x=0.
- ambos(fn){fn(1);this.espejo=!this.espejo;fn(-1);this.espejo=!this.espejo}
+ ambos(fn){fn(1);this.espejo=!this.espejo;fn(-1);this.espejo=!this.espejo;return this}
  // Pasa los triángulos de una pieza (terceras de puntos) con sus normales suaves hasta el ángulo de quiebre.
  pieza(tri,quiebre=40,matiz){
   const k=p=>round(p[0]*2e5)+','+round(p[1]*2e5)+','+round(p[2]*2e5),de=new Map(),limite=cos(quiebre*PI/180)
@@ -57,7 +57,7 @@ export class Taller{
    const a=anillos[i][j],b=anillos[i][(j+1)%n],c=anillos[i+1][j],d=anillos[i+1][(j+1)%n]
    tri.push([a,b,c],[b,d,c])
   }
-  const tapa=(r,al)=>{const m=r.reduce((s,p)=>suma(s,p,1/n),[0,0,0]);for(let j=0;j<n;j++){const a=r[j],b=r[(j+1)%n];tri.push(al?[m,b,a]:[m,a,b])}}
+  const tapa=(r,al)=>{for(let j=1;j<n-1;j++)tri.push(al?[r[0],r[j+1],r[j]]:[r[0],r[j],r[j+1]])}
   if(tapas[0])tapa(anillos[0],1);if(tapas[1])tapa(anillos.at(-1),0)
   if(doble)for(const [a,b,c] of tri.slice())tri.push([a,c,b])
   return this.pieza(tri,quiebre,matiz)
