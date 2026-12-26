@@ -473,7 +473,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   const v=q._v,w=b.v,e=q._e
   lugar(v,sP,e*q._u);const x0=O[0],z0=O[1],tx=O[2]*e,tz=O[3]*e
   const wB=anchoEn(w,b.s);let uB=topa(q._u,min(.45,wB*.3),wB-q._r-.05)
-  const vuelta=O[2]*e*sin(b.a)-O[3]*e*cos(b.a)<-.9;if(vuelta)uB=max(.35,q._u)
+  const vuelta=O[2]*e*sin(b.a)-O[3]*e*cos(b.a)<-.9;if(vuelta)uB=b===v.vuelta?topa(2-q._u,q._u,wB-q._r-.05):max(.35,q._u)
   const sB=vuelta?sP:b.s // en la punta, medio círculo parejo: sale a la misma altura por la que entró
   lugar(w,sB,b.dir*uB);let bx=O[0],bz=O[1];const cx=O[2]*b.dir,cz=O[3]*b.dir,sn=tx*cz-tz*cx,co=tx*cx+tz*cz
   // Distancia de salida: donde se cortan las dos paralelas, más el radio del giro.
@@ -526,7 +526,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  // Y sólo si todos los que vienen, por delante y por detrás, alcanzan a frenar sin apuro antes de su medio círculo.
  function hayCampo(q,k){
   const R=max(q._u,q._hl+.15);if(jug.hay){const tx=sin(q.a),tz=-cos(q.a),dx=jug.x-q.x,dz=jug.z-q.z,ad=dx*tx+dz*tz,la=-dx*tz+dz*tx;if(ad>-q._hl-.6&&ad<R+1.4&&la>-2*R-.9&&la<1)return false}
-  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._g===2||o._u>R+.58)continue
+  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._g===2||o._u>(o._e===q._e?q._u+.7:R+.58))continue
    const x=(q._s-o._s)*o._e,nece=(o.v*o.v/4+o.v*.4)*k
    if(o._e===q._e){if(x>0&&x-o._hl-(o.v<.3?q._hl+.03:.95)<nece)return false}
    else if(x>-(o._hl+q._hl+.6)&&x-R-o._hl-.6<nece)return false}
@@ -732,9 +732,11 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // A quien da la vuelta a mitad de cuadra se le deja terminar: frenan los que vienen detrás por su izquierda y los de frente.
   if(q._g===0)for(let j=0;j<F.n;j++){
    const o=A[j];if(!o.vivo||o===q||o._v!==v&&o._go!==v)continue
-   if(o._g!==2||o._go!==v||o._ge!==v||o._vu!==null)continue
-   const x=(o._sP-q._s)*e,R=max(o._u0,o._hl+.15),mismo=e===-o._gd;if(x<-1||x>30||q._u>R+.58)continue
-   if(mismo){if(o._q<o._gl*.6&&x>0)frenar(max(.05,x-q._hl-.95),0,.2)}
+   // Quien lleva un minuto esperando con sus niños saca la mano unos segundos, y le abren campo los que alcanzan a frenar tranquilos.
+   const pide=o._ga&&o._g===0&&o._can>60&&o._can%30>25;if(!pide&&(o._g!==2||o._go!==v||o._ge!==v||o._vu!==null))continue
+   const x=((pide?o._s:o._sP)-q._s)*e,R=max(pide?o._u:o._u0,o._hl+.15),mismo=e===(pide?o._e:-o._gd);if(pide&&(q._cr||x-(mismo?0:R)-q._hl-.9<q.v*q.v/3.2+q.v*.3))continue
+   if(x<-1||x>30||q._u>R+.58)continue
+   if(mismo){if((pide||o._q<o._gl*.6)&&x>0)frenar(max(.05,x-q._hl-.95),0,.2)}
    else if(x-R-q._hl>-.4)frenar(max(.05,x-R-q._hl-.55),0,.2)
   }
   for(let i=0;i<n;i++){
@@ -810,7 +812,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  function choca(q,x,z,a,ax,az,aa){
   for(let k=0;k<q._nj;k++){const o=A[q._j[k]];if(!o.vivo)continue;const dx=o.x-x,dz=o.z-z;if(dx>2||dx<-2||dz>2||dz<-2)continue
    // Cuánto se aprietan: nada, salvo un perro con su dueño, una familia dando la vuelta, o dos que llevan rato trancados en una unión.
-   const suyo=o.lider===q.lider,ap=(q._f===8||o._f===8)&&suyo?.55:suyo&&q._cr&&(q._g===2||o._g===2)?.5:(q._bl>5||o._bl>5)&&(q._g===2||o._g===2||o._v!==q._v)?.5:q._g===2&&o._g===2&&o._go===q._go&&o._ge===q._ge&&o._q/o._gl<q._q/q._gl||q._cr&&q._g===2&&q._ge===q._go&&q._q<q._gl*.3?.78:1,d=toca(x,z,a,q._hl,q._r*ap,o);if(d<.004&&d<toca(ax,az,aa,q._hl,q._r*ap,o)-1e-7)return true}
+   const suyo=o.lider===q.lider,ap=(q._f===8||o._f===8)&&suyo?.55:suyo&&q._cr&&(q._g===2||o._g===2)&&q._bl<12?.5:(q._bl>5||o._bl>5)&&(q._g===2||o._g===2||o._v!==q._v)?(q._bl>12||o._bl>12?.25:.5):q._g===2&&o._g===2&&o._go===q._go&&o._ge===q._ge&&o._q/o._gl<q._q/q._gl||q._cr&&q._g===2&&q._ge===q._go&&q._q<q._gl*.3?.78:1,d=toca(x,z,a,q._hl,q._r*ap,o);if(d<.004&&d<toca(ax,az,aa,q._hl,q._r*ap,o)-1e-7)return true}
   return false
  }
  // ---- cada cuadro
@@ -841,7 +843,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    if(jug.peligro>0&&hypot(q.x-jug.x,q.z-jug.z)<47){const g=q.lider;for(let k=g;k<F.n;k++)if(A[k].lider===g)A[k].vivo=false;continue}
    if(q.lider!==i)continue
    const d=hypot(q.x-jug.x,q.z-jug.z),espalda=(q.x-jug.x)*jug.fx+(q.z-jug.z)*jug.fz<-.3*d
-   if(d>alcance(q.x-jug.x,q.z-jug.z,d)*1.07||q._bl>25&&d>(espalda?35:90)||q._cr&&q._can>5&&d>(espalda?30:70)||jug.peligro>0&&d<60&&espalda){if(q._bl>25)cuenta.atascos++;for(let k=i;k<F.n;k++)if(A[k].lider===i)A[k].vivo=false}}
+   if(d>alcance(q.x-jug.x,q.z-jug.z,d)*1.07||(q._bl>25||q.quieto>70&&q._pa!==2)&&d>(espalda?32:85)||q._cr&&q._can>5&&d>(espalda?30:70)||jug.peligro>0&&d<60&&espalda){if(q._bl>25)cuenta.atascos++;for(let k=i;k<F.n;k++)if(A[k].lider===i)A[k].vivo=false}}
   contar()
  }
  function contar(){let n=0;for(let i=0;i<cupo;i++)if(A[i].vivo)n=i+1;F.n=n}
