@@ -8,13 +8,14 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import {casar,celdasDe,crearRed,enLinea,medir} from './red.mjs'
-import {guias,libres,recortes,saltos,uniones} from './guias.mjs'
+import {corridas,cortes,desvios,guias,libres,recortes,saltos,uniones} from './guias.mjs'
 import {centroSemaforo,haySemaforo} from '../../dist/semaforosDatos.js'
 
 globalThis.fetch=async p=>new Response(await readFile(new URL('../../dist/'+String(p).split('?')[0],import.meta.url)))
 const {altura,cargarPagina,cargarRelieve}=await import('../../dist/relieve.js')
 const {offsetPuente}=await import('../../dist/viaductos.js')
 const {offsetPaso,pasoDeRuta}=await import('../../dist/desniveles.js')
+const {invasionTM}=await import('../../dist/carrilTM.js')
 const {hypot,abs,round,min,max,atan2,ceil,sqrt}=Math
 const xz=([lon,lat])=>{const n=(lat-4.6771797)*110585,e=(lon+74.0526848)*110954;return [-.4579*n+.889*e,-.889*n-.4579*e]}
 const datos=JSON.parse(readFileSync(new URL('ruta.geojson',import.meta.url)))
@@ -47,6 +48,22 @@ function esquinas(P){
 }
 // Puntos cada metro con ancho y desnivel (la rampa se sigue de a poco, como el jugador); luego se quitan los que
 // caen en línea recta.
+// Corre la línea hacia un lado (positivo, a la derecha) y la angosta entre dos puntos del mapa, con 8 m de transición.
+function correr(P,lista){
+ for(const [[a,b],[c,d],lado,w] of lista){
+  const sl=medir(P),cerca=(x,z)=>{let m=1e9,r=0;for(let s=0;s<sl.at(-1);s+=1){const [X,Z]=enLinea(P,sl,s),e=hypot(X-x,Z-z);if(e<m){m=e;r=s}}return r}
+  let s0=cerca(a,b),s1=cerca(c,d);if(s0>s1)[s0,s1]=[s1,s0]
+  const pasos=[...new Set([...sl,...Array.from({length:ceil((s1-s0+16)/2)},(_,k)=>s0-8+k*2),s1+8].filter(s=>s>=0&&s<=sl.at(-1)))].sort((a,b)=>a-b),Q=[]
+  let i=1
+  for(const s of pasos){
+   while(i<P.length-1&&sl[i]<s-1e-6)i++
+   const [x,z,u,v]=enLinea(P,sl,s),f=max(0,min(1,(s-s0+8)/8,(s1+8-s)/8)),t=f*f*(3-2*f),W=min(P[i-1][2]??3.6,P[i][2]??3.6)
+   Q.push([x-v*lado*t,z+u*lado*t,f>0?min(W,W+(w-W)*min(1,f*2)):W])
+  }
+  P=Q
+ }
+ return P
+}
 async function levantar(P){
  const sl=medir(P),L=sl.at(-1),S=[]
  let h=0
@@ -97,6 +114,12 @@ function cruces(P){
    H.push({s,x:ix,z:iz,m:e.w/seno,n:e.n,c:e.c,sale,aparte:abs(nivel-otro)>2.2})
   }
  }
+ // TransMilenio no está en la red de calles: su calzada a ras también es cruce con paso.
+ for(let s=0,desde=null;s<=sl.at(-1)+1;s+=1){
+  const [x,z,u,v]=enLinea(P,sl,s),k=max(1,sl.findIndex(q=>q>=s)),dentro=s<=sl.at(-1)&&abs(P[k][3])<.5&&invasionTM(x,z,.2)
+  if(dentro)desde??=s
+  else if(desde!=null){const m=(desde+s)/2;if(s-desde>2)H.push({s:m,x,z,m:(s-desde)/2+1,n:'TransMilenio',c:3,sale:3,aparte:false});desde=null}
+ }
  H.sort((a,b)=>a.s-b.s)
  const G=[]
  for(const h of H){
@@ -124,6 +147,7 @@ for(const t of oficiales){
   if(recortes[clave]===null)continue
   for(const [de,a] of uniones)if(de===clave)l=null;else if(a===clave){const [T,I]=de.split('.');const extra=oficiales.find(o=>o.id===T).lineas[+I];l=[...extra,...l.slice(1)]}
   if(!l)continue
+  for(const [a,b,puntos] of desvios[clave]||[]){const s=medir(l);l=[...l.filter((_,k)=>s[k]<a),enLinea(l,s,a).slice(0,2),...puntos,enLinea(l,s,b).slice(0,2),...l.filter((_,k)=>s[k]>b)]}
   const sl=medir(l),L=sl.at(-1),G=guias[clave]||[],F=(libres[clave]||[]).map(([a,b,w])=>[a,b??L,w])
   const extra=(c,co,s)=>{let m=0;for(const [a,b,lado,nombre] of G)if(s>=a&&s<=(b??L)){if(c.e.s&&lado&&co*lado<.3)m+=60;if(nombre&&!nombre.test(c.e.n))m+=40}return m}
   // Alternar trozos casados y trozos libres.
@@ -133,8 +157,16 @@ for(const t of oficiales){
   for(const [a,b,w] of F){calle(desde,a);P.push(...w?trozo(a,b).map(([x,z])=>[x,z,w]):casar(red,trozo(a,b),{ciclo:true}));desde=b}
   calle(desde,L)
   P=sinRetrocesos(P)
-  const suelto=medir(P),Q=await levantar(esquinas(P))
-  marcar(Q);lineas.push({id:t.id+'abcdef'[k++],P:Q,clave,oficial:L,juego:suelto.at(-1)})
+  P=correr(esquinas(P),corridas[clave]||[])
+  // Cortes: donde no se puede seguir a ras (estación del metro, calzadas de TransMilenio) quedan dos líneas.
+  let resto=P
+  const trozos=[]
+  for(const [[a,b],[c,d]] of cortes[clave]||[]){
+   const cual=(x,z)=>resto.reduce((m,p,i)=>hypot(p[0]-x,p[1]-z)<hypot(resto[m][0]-x,resto[m][1]-z)?i:m,0),i=cual(a,b),j=cual(c,d)
+   trozos.push(resto.slice(0,min(i,j)+1));resto=resto.slice(max(i,j))
+  }
+  trozos.push(resto)
+  for(const T of trozos){const Q=await levantar(T);marcar(Q);lineas.push({id:t.id+'abcdef'[k++],P:Q,clave,oficial:trozos.length>1?L*medir(T).at(-1)/medir(P).at(-1):L,juego:medir(T).at(-1)})}
  }
  salida.push({...t,lineas})
 }

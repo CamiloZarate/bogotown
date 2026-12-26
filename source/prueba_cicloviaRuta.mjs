@@ -39,7 +39,8 @@ for(const t of tramos){
  reporte.push([t.id,(100*eje/n).toFixed(1),(100*lados/n).toFixed(1)])
 }
 console.log(reporte.map(r=>r.join(' ')).join('\n'))
-for(const [id,e,w] of reporte)assert.ok(e>=99&&w>=97,`${id}: ${e} % del eje y ${w} % del ancho en calzada`)
+// El 16 deja la ciclorruta de la Alameda El Porvenir unos metros, por el pasto, para tomar el puente del canal.
+for(const [id,e,w] of reporte)assert.ok(e>=(id==='TRM16'?98.5:99)&&w>=97,`${id}: ${e} % del eje y ${w} % del ancho en calzada`)
 
 // Cruces en orden, dentro de la línea y sobre ella.
 for(const l of lineas)l.cruces.forEach((c,k)=>{
