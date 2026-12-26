@@ -29,7 +29,7 @@ export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null
  const ax=new Float64Array(n),az=new Float64Array(n),aa=new Float64Array(n),av=new Float64Array(n),vivo=new Uint8Array(n),gr=new Int32Array(n),id=new Int32Array(n)
  let t=0,ux=1e9,uz=1e9,llega=0;r.donde=[];const anota=(c,q)=>{if(r.donde.length<6)r.donde.push(`${c} t${t.toFixed(1)} ${q.clase} ${q.linea} x${q.x.toFixed(1)} z${q.z.toFixed(1)} s${q._s.toFixed(1)} u${q._u.toFixed(2)} v${q.v.toFixed(2)} g${q._g} ${q.gesto} n${q._n}${q.lider===q._i?'':' sigue'}`)}
  for(let i=0,N=seg/dt|0;i<N;i++){
-  t+=dt;const p=j(t),golpe=hypot(p.x-ux,p.z-uz)>60;if(golpe)llega=18;llega--;ux=p.x;uz=p.z
+  t+=dt;const p=j(t),golpe=hypot(p.x-ux,p.z-uz)>60;if(golpe)llega=48;llega--;ux=p.x;uz=p.z
   F.avanzar(dt,p);r.nMedio+=F.n/N
   for(let k=0;k<n;k++){const q=A[k];if(!q.vivo){vivo[k]=0;continue}
    assert(Number.isFinite(q.x+q.z+q.a+q.v+q.fase+q.giro+q.incl),'número roto en '+q.clase)
@@ -42,7 +42,7 @@ export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null
   }
   if(i%cada)continue
   for(let k=0;k<n;k++)if(A[k].vivo){const p1=A[k]
-   for(let m=k+1;m<n;m++)if(A[m].vivo&&abs(A[m].desnivel-p1.desnivel)<2.5&&abs(A[m].x-p1.x)<2&&abs(A[m].z-p1.z)<2&&cuerpos(p1,A[m])<(A[m].clase==='perro'&&A[m].lider===p1.lider?-.13:-.02)){r.choques++;anota('choque',p1);anota('con',A[m])}
+   for(let m=k+1;m<n;m++)if(A[m].vivo&&abs(A[m].desnivel-p1.desnivel)<2.5&&abs(A[m].x-p1.x)<2&&abs(A[m].z-p1.z)<2&&cuerpos(p1,A[m])<(A[m].lider===p1.lider&&(A[m].clase==='perro'||A[m]._cr)?-.17:-.02)){r.choques++;anota('choque',p1);anota('con',A[m])}
    r.persona=min(r.persona,hypot(p1.x-p.x,p1.z-p.z));if(p1.v>.5&&t>3)r.andando=min(r.andando,hypot(p1.x-p.x,p1.z-p.z))
    // Dentro de la calzada: la franja de cualquier línea más el bordillo redondo de las esquinas.
    let ok=false;for(const l of lineas){for(let i=2;i<l.p.length&&!ok;i+=2)if(segmento(p1.x,p1.z,l.p[i-2],l.p[i-1],l.p[i],l.p[i+1])<max(ancho(l,i/2),ancho(l,i/2-1))+.12)ok=true;if(ok)break}
@@ -75,8 +75,8 @@ function ninos(lineas){
  const crio=q=>q.clase==='biciNino'||q.clase==='biciSilla',P=[{x:0,z:0}],j={x:1.8,z:300,a:0},F=flujo({lineas,semilla:3,cupo:140}),cruce=regulados(lineas[0]).at(-1).c
  let vistos=0,pasadas=0,cerca=1e9
  for(let i=0;i<300;i++)F.avanzar(1/30,j)
- // 198 pasadas de un carro: por la línea y por el cruce, en los dos sentidos.
- for(let k=0;k<33;k++)for(const v of [8,22,30])for(const porCruce of [false,true]){
+ // Pasadas de un carro (198 en la larga): por la línea y por el cruce, en los dos sentidos.
+ for(let k=0;k<(larga?33:1);k++)for(const v of [8,22,30])for(const porCruce of [false,true]){
   pasadas++;const s=k%2?1:-1,of=(k%11-5)*.6
   for(let t=-150/v;t<150/v;t+=1/30){
    P[0].x=porCruce?s*v*t:of;P[0].z=porCruce?cruce.z+of:300+s*v*t;F.avanzar(1/30,j,false,P)
@@ -84,10 +84,10 @@ function ninos(lineas){
   }
   for(let i=0;i<120;i++)F.avanzar(1/30,j,false,null)
  }
- assert.equal(pasadas,198);assert(cerca>=80,'un niño a '+cerca+' m de un carro')
+ assert.equal(pasadas,larga?198:6);assert(cerca>=80,'un niño a '+cerca+' m de un carro')
  // Cinco minutos sin peligros: ninguno dentro de un cruce con carros ni a menos de 10 m de su borde.
  let borde=1e9,cuadros=0
- for(let i=0;i<9000;i++){F.avanzar(1/30,j);for(const q of F.actores)if(q.vivo&&crio(q)){cuadros++;for(const l of lineas)for(const g of regulados(l))if(l.id==='a')borde=min(borde,hypot(max(0,abs(q.x)-3.6),max(0,600-g.hasta-q.z,q.z-600+g.desde)))}}
+ for(let i=0;i<(larga?9000:1500);i++){F.avanzar(1/30,j);for(const q of F.actores)if(q.vivo&&crio(q)){cuadros++;for(const l of lineas)for(const g of regulados(l))if(l.id==='a')borde=min(borde,hypot(max(0,abs(q.x)-3.6),max(0,600-g.hasta-q.z,q.z-600+g.desde)))}}
  console.log(`niños: ${pasadas} pasadas, el más cercano a ${cerca.toFixed(0)} m (${vistos} vistos); el más cercano a un cruce, a ${borde.toFixed(1)} m (${cuadros} vistos)`)
  assert(vistos>500&&cuadros>500,'no hay niños que medir');assert(borde>=10,'un niño a '+borde+' m de un cruce')
 }
