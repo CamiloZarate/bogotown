@@ -214,7 +214,7 @@ function equipo(){
   // La caramañola va acostada en la mano: su eje queda del lado del pulgar.
   if(k==='caramanola')for(const g of new Set([p.geometria,p.lejana])){g.translate(0,-.085,0);g.rotateX(-Math.PI/2)}
   if(k.includes('.')||k==='correa')continue
-  const bici=!!p.anclas.biela,niveles=bici?[sacar(p.geometria),sacar(p.media??p.geometria,1700),sacar(p.lejana)]:[sacar(p.geometria,620),sacar(p.lejana,140)]
+  const bici=!!p.anclas.biela,niveles=bici?[sacar(p.geometria),sacar(p.media),sacar(p.lejana)]:[sacar(p.geometria,620),sacar(p.lejana,140)]
   grupos[bici?'bici':'suelto'].push({nombre:k,anclas:p.anclas,niveles})
   if(k==='patin')grupos.suelto.push({nombre:'patinIzq',anclas:p.anclas,niveles:[sacar(p.geometria,620,1),sacar(p.lejana,140,1)]})
  }
