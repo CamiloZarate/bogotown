@@ -124,8 +124,12 @@ function preparar(l){
   x0=min(x0,x[i]);x1=max(x1,x[i]);z0=min(z0,z[i]);z1=max(z1,z[i])
  }
  for(let i=0;i<N;i++){const a=max(0,i-1),b=min(N-1,i+1);tx[i]=(x[b]-x[a])/(b-a);tz[i]=(z[b]-z[a])/(b-a)}
- for(let i=1;i<N-1;i++)kap[i]=angulo(atan2(tx[i+1],-tz[i+1])-atan2(tx[i-1],-tz[i-1]))/(2*H)
- return {id:l.id,src:l,L,N,H,x,z,tx,tz,kap,W,niv,pasa:l.pasa??[],pend:new Float32Array(N).fill(NaN),s0:l.s0??l.desde??0,zona:ZONAS[+String(l.tramo?.id??l.tramo??'').replace(/\D/g,'')]??corriente,x0,x1,z0,z1,lo:0,hi:L,lo0:0,hi0:L,hitos:[]}
+ for(let i=1;i<N-1;i++)kap[i]=angulo(atan2(tx[i+1],-tz[i+1])-atan2(tx[i-1],-tz[i-1]))/max(.3,hypot(x[i+1]-x[i],z[i+1]-z[i])+hypot(x[i]-x[i-1],z[i]-z[i-1]))
+ // Ancho de cada sentido: por dentro de una curva cerrada no se camina más allá de su centro.
+ const WD=W.slice(),WI=W.slice()
+ for(let i=0;i<N;i++){const k=abs(kap[i]);if(k>.05){const m=max(1,.72/k);if(kap[i]>0)WD[i]=min(WD[i],m);else WI[i]=min(WI[i],m)}}
+ for(const w of [WD,WI]){for(let i=1;i<N;i++)w[i]=min(w[i],w[i-1]+.15*H);for(let i=N-2;i>=0;i--)w[i]=min(w[i],w[i+1]+.15*H)}
+ return {id:l.id,src:l,L,N,H,x,z,tx,tz,kap,W,WD,WI,niv,pasa:l.pasa??[],pend:new Float32Array(N).fill(NaN),s0:l.s0??l.desde??0,zona:ZONAS[+String(l.tramo?.id??l.tramo??'').replace(/\D/g,'')]??corriente,x0,x1,z0,z1,lo:0,hi:L,lo0:0,hi0:L,hitos:[]}
 }
 const ceil=Math.ceil
 // Un quiebre más cerrado que el ancho de la calzada amontona a los de adentro en un punto: se suaviza sólo ahí hasta que quepan.
@@ -139,6 +143,7 @@ function enderezar(x,z,wa,n,h){
  }
 }
 const anchoEn=(v,s)=>{const u=topa(s/v.H,0,v.N-1.000001),i=u|0;return v.W[i]+(u-i)*(v.W[i+1]-v.W[i])}
+const anchoDe=(v,s,e)=>{const w=e>0?v.WD:v.WI,u=topa(s/v.H,0,v.N-1.000001),i=u|0;return w[i]+(u-i)*(w[i+1]-w[i])}
 const nivelEn=(v,s)=>v.niv[topa(round(s/v.H),0,v.N-1)]
 const aOtroNivel=(v,s)=>{for(let k=0;k<v.pasa.length;k+=2)if(s>v.pasa[k]&&s<v.pasa[k+1])return true;return false}
 const O=new Float64Array(8) // salidas de lugar() y proyectar(): x,z,tx,tz | s,d,dist
@@ -219,7 +224,8 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  let vias=[],J=[],t=0,grupos=0,yaVentana=0,llegada=0,L=0,meta=0,nr=0
  const guardadas=new Map(),RV=[],RS=new Float32Array(600),RQ=new Float32Array(600),RG=new Int16Array(600)
  // Vecinos del que se está moviendo: adelante, a la derecha, velocidad en mi rumbo y lateral, tamaño e índice (−1 jugador, −2 objeto).
- const M=cupo+24,ND=new Float64Array(M),NL=new Float64Array(M),NV=new Float64Array(M),NW=new Float64Array(M),NM=new Float64Array(M),NH=new Float64Array(M),NR=new Float64Array(M),NI=new Int16Array(M)
+ const M=cupo+24,ND=new Float64Array(M),NL=new Float64Array(M),NV=new Float64Array(M),NW=new Float64Array(M),NM=new Float64Array(M),NH=new Float64Array(M),NR=new Float64Array(M),NI=new Int16Array(M),JUNTO=new Int16Array(cupo)
+ let nj=0
  const jug={hay:false,x:.1,z:.1,vx:.1,vz:.1,r:.4,hl:.4,a:.1,fx:.1,fz:.1,peligro:0,nv:0,v:[null,null,null],s:new Float64Array(3),d:new Float64Array(3)}
  const cuenta={toques:0,frenazos:0,atascos:0,nacen:0}
  let solidos=null
@@ -283,10 +289,10 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  // ---- aparecer: sólo lejos o a espaldas; al llegar de golpe (o al abrir), toda la calle de una vez salvo alrededor del jugador
  function nacer(golpe){
   let vivos=0;C.fill(0);for(const q of A)if(q.vivo){vivos++;C[q._pl]++}
-  let intentos=golpe?48:3
+  let intentos=golpe?48:5
   while(vivos<meta&&intentos-->0&&nr){
    let k=rnd()*nr|0,ok=false
-   for(let j=0;j<6&&!ok;j++){k=rnd()*nr|0;const d=RQ[k];if(golpe)ok=d>16;else{const v=RV[k],i=round(RS[k]/v.H),m=alcance(v.x[i]-jug.x,v.z[i]-jug.z,d);ok=d>m*(m<R?.74:.87)}}
+   for(let j=0;j<6&&!ok;j++){k=rnd()*nr|0;const d=RQ[k];if(golpe)ok=d>10;else{const v=RV[k],i=round(RS[k]/v.H),m=alcance(v.x[i]-jug.x,v.z[i]-jug.z,d);ok=d>m*(m<R?.74:.87)}}
    if(!ok)continue
    const v=RV[k],s=RS[k]+entre(0,6),zona=v.zona
    // La clase que más falta en esta zona.
@@ -297,20 +303,24 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    if(e<0)continue
    lugar(v,s,0);const hacia=(jug.x-O[0])*O[2]+(jug.z-O[1])*O[3]>0?1:-1
    const sen=golpe?(rnd()<.5?1:-1):rnd()<.86?hacia:-hacia
-   const c=poblar(e,v,s,sen);if(c){vivos+=c;C[e]+=c}
+   const c=poblar(e,v,s,sen,golpe);if(c){vivos+=c;C[e]+=c}
   }
  }
- function poblar(e,v,s,sen){
-  const p=PLANTILLAS[e],m=p.m,cr=entre(p.v0,p.v1),W=anchoEn(v,s)
-  let anchoG=0;for(const x of m)anchoG=max(anchoG,x[3])
+ function poblar(e,v,s,sen,golpe){
+  const p=PLANTILLAS[e],m=p.m,cr=entre(p.v0,p.v1),W=anchoDe(v,s,sen)
+  let v1=cr;let anchoG=0;for(const x of m)anchoG=max(anchoG,x[3])
   const u=topa((p.u0+(p.u1-p.u0)*rnd())*W,.4,max(.4,W-.32-anchoG))
   // Todos caben y nadie queda sobre un cruce, un nudo ni encima de otro.
   for(const x of m){const sx=s-sen*x[2];if(sx<v.lo+4||sx>v.hi-4)return 0
-   const ux=min(anchoEn(v,sx)-.25,u+x[3])
-   for(const h of v.hitos)if(sx>h.a-3-(sen>0?cr*cr*.36:0)&&sx<h.b+3+(sen<0?cr*cr*.36:0))return 0
+   const ux=min(anchoDe(v,sx,sen)-.25,u+x[3])
+   for(const h of v.hitos){
+    const margen=golpe?0:cr*cr*.36;if(sx>h.a-3-(sen>0?margen:0)&&sx<h.b+3+(sen<0?margen:0))return 0
+    // Al llegar de golpe se puede quedar cerca de una raya, ya frenando.
+    const falta=sen>0?h.a-sx:sx-h.b;if(golpe&&falta>0)v1=min(v1,sqrt(1.6*max(0,falta-1.5)))
+   }
    lugar(v,sx,sen*ux);const f=FORMA[x[0]]
    for(const q of A)if(q.vivo){const a=q.x-O[0],b=q.z-O[1],rq=a*a+b*b;if(rq<900){const ad=(a*O[2]+b*O[3])*sen,la=(-a*O[3]+b*O[2])*sen,j=q._e*(q._v===v?1:0)
-     if(rq<6||abs(la)<f[1]+q._r+.25&&(ad>0?ad<f[0]+q._hl+1+max(0,cr-q.v*(q._v===v&&q._e===sen?1:0))*2.2+cr*.4:-ad<f[0]+q._hl+1+max(0,q.v-cr)*2.2+q.v*.4))return 0}}
+     if(rq<6||abs(la)<f[1]+q._r+.25&&(ad>0?ad<f[0]+q._hl+1+max(0,(golpe?min(cr,v1):cr)-q.v*(q._v===v&&q._e===sen?1:0))*(golpe?1.3:2.2)+cr*(golpe?.25:.4):-ad<f[0]+q._hl+1+max(0,q.v-cr)*2.2+q.v*.4))return 0}}
    if(jug.hay&&hypot(O[0]-jug.x,O[1]-jug.z)<(jug.peligro>0?55:14))return 0
    if(solidos)for(const o of solidos)if(hypot((o.X===undefined?o.x:(o.x+o.X)/2)-O[0],(o.X===undefined?o.z:(o.z+o.Z)/2)-O[1])<(o.r??.4)+1.6+(o.X===undefined?0:hypot(o.X-o.x,o.Z-o.z)/2))return 0
   }
@@ -320,9 +330,9 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    const x=m[hechos],f=FORMA[x[0]];if(guia<0)guia=i
    q.vivo=true;q.clase=x[0];q.bici=x[1];q.variante=rnd()*65536|0;q.grupo=m.length>1?grupos:0;q.lider=guia;q._pl=e;q._n=m.length;q._gs=-x[2];q._gu=x[3]
    q._f=CLASES.indexOf(x[0]);q._hl=f[0];q._r=f[1];q._am=f[2]*entre(.85,1.15);q._b=f[3];q._wl=f[4];q._al=f[5];q._s0=f[6]*entre(.85,1.2);q._t=f[7]*entre(.85,1.25)
-   q._c=cr;q._v=v;q._e=sen;q._s=s+sen*q._gs;q._u=q._m=q._p=min(anchoEn(v,s-sen*x[2])-.25,u+x[3]);q._w=0;q._pb=q._u/W;q._ac=0
+   q._c=cr;q._v=v;q._e=sen;q._s=s+sen*q._gs;q._u=q._m=q._p=min(anchoDe(v,s-sen*x[2],sen)-.25,u+x[3]);q._w=0;q._pb=q._u/W;q._ac=0
    q._pa=0;q._bl=0;q._gt=entre(4,30);q._de=rnd()*.3;q._re=0;q._rt=0;q._ze=rnd()*TAU;q._as=entre(20,900);q._yo=0;q._can=0;q._g=0
-   q.v=cr*pesoPend(q,pendiente(v,q._s)*sen);q.fase=rnd();q.rodado=rnd()*50;q.gesto='';q.giro=0;q.incl=0;q.quieto=0;q.pend=0;q.pedalea=true
+   q.v=v1*pesoPend(q,pendiente(v,q._s)*sen);q.fase=rnd();q.rodado=rnd()*50;q.gesto='';q.giro=0;q.incl=0;q.quieto=0;q.pend=0;q.pedalea=true
    lugar(v,q._s,sen*q._u);q.x=O[0];q.z=O[1];q.a=atan2(O[2]*sen,-O[3]*sen);siguiente(q);publicar(q);hechos++;cuenta.nacen++
   }
   return hechos
@@ -355,10 +365,11 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  // ---- quién está cerca, visto desde q: a lo largo de la línea si van por la misma, en línea recta si no
  function vecinos(q,tx,tz){
-  let n=0;const va=q._v,recta=q._g===2,pn=q._pn,px=pn?doblez(q,pn,max(.6,q._u)):NaN,x=q.x,z=q.z,e=q._e,s=q._s,u=q._u,lej=6+q.v*3.6
+  nj=0;let n=0;const va=q._v,recta=q._g===2,pn=q._pn,px=pn?doblez(q,pn,max(.6,q._u)):NaN,x=q.x,z=q.z,e=q._e,s=q._s,u=q._u,lej=6+q.v*3.6
   for(let j=0;j<F.n;j++){
    const o=A[j];if(!o.vivo||o===q)continue
    const dx=o.x-x,dz=o.z-z;if(dx>34||dx<-34||dz>34||dz<-34||o._v!==va&&abs(o.desnivel-q.desnivel)>2.5)continue
+   if(dx<4&&dx>-4&&dz<4&&dz>-4)JUNTO[nj++]=j
    let ad,la,ve,vl,me;const po=px===px?doblez(o,pn,max(.6,q._u)):NaN
    if(po===po){ad=po-px;const c=o._g===2||recta?.24:0;la=o._u-q._u;if(c>0&&(o._f<3||q._f<3))la-=sign(la)*min(abs(la),c);ve=o.v;vl=0;me=la}
    // Por la misma curva, o recién salido de ella: se mide a lo largo de la curva.
@@ -514,7 +525,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  // ---- un paso de un actor
  function mover(q,dt){
-  const g=A[q.lider],guia=g===q,v=q._v,e=q._e,W=min(anchoEn(v,q._s),anchoEn(v,q._s+e*(1.5+q.v*1.2))),rueda=q._f<3||q._f===6||q._f===7,H=v.hitos
+  const g=A[q.lider],guia=g===q,v=q._v,e=q._e,W=min(anchoDe(v,q._s,e),anchoDe(v,q._s+e*(1.5+q.v*1.2),e)),rueda=q._f<3||q._f===6||q._f===7,H=v.hitos
   let tx,tz
   if(q._g===2){bez(q,q._q/q._gl);const k=1/(hypot(O[2],O[3])||1);tx=O[2]*k;tz=O[3]*k}else{lugar(v,q._s,0);tx=O[2]*e;tz=O[3]*e}
   const n=vecinos(q,tx,tz)
@@ -645,7 +656,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   q._ac=q._ac+topa(acc-q._ac,-38*dt,9*dt) // sin tirones
   let nv=q.v+q._ac*dt;if(nv<.02){nv=v0<.05||q._ac<=0?0:.02;if(q._ac<0)q._ac=0}
   // De lado, lo que permite la velocidad: una bici quieta no se corre.
-  const wl=min(q._wl,rueda?(caja&&q._u<q._r+.6?.14:.03)+nv*.24:.06+nv*.5);let wd=q._g===2?0:topa((q._m-q._u)*1.7,-wl,wl)
+  const wl=min(q._wl,rueda?(q._bl>3?.5:q._bl>1.2?.3:caja&&q._u<q._r+.6?.14:.03)+nv*.24:.06+nv*.5);let wd=q._g===2?0:topa((q._m-q._u)*1.7,-wl,wl)
   if(q._g!==2)for(let i=0;i<n;i++){const ju=q._hl+NH[i]+.12,la=NL[i],su=q._r+NR[i];if(abs(ND[i])<ju&&abs(la)<su+.12+abs(q._w)*.25){if(abs(la)<su+.07)wd=-sign(la)*wl*.6;else if(la*wd>0)wd=0;break}}
   q._w+=topa(wd-q._w,-(rueda?1.5:2)*dt,(rueda?1.5:2)*dt);if(abs(q._w)>wl)q._w=wl*sign(q._w)
   avanza(q,nv,dt,tx,tz)
@@ -669,7 +680,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    bez(q,qq/q._gl);const c=1/(hypot(O[2],O[3])||1);x=O[0]-O[3]*c*q._ld;z=O[1]+O[2]*c*q._ld;a=atan2(O[2],-O[3])
   }else{
    lugar(v,s,e*u);const bx=O[0],bz=O[1];lugar(v,s+e*.4,e*u);const g=max(.3,hypot(O[0]-bx,O[1]-bz)/.4),wl=q._w,av=sqrt(max(0,((q.v+nv)/2)**2-wl*wl*.9))
-   s=topa(s+e*av*dt/g,.01,v.L-.01);const lim=anchoEn(v,s)-q._r+.02;if(!(wl>0&&u>lim-.05))u+=wl*dt;if(u>lim)u=max(lim,u-.5*dt)
+   s=topa(s+e*av*dt/g,.01,v.L-.01);const lim=anchoDe(v,s,e)-q._r+.02;if(!(wl>0&&u>lim-.05))u+=wl*dt;if(u>lim)u=max(lim,u-.5*dt)
    lugar(v,s,e*u);x=O[0];z=O[1];const r=atan2(O[2]*e,-O[3]*e),ob=r+atan2(wl,max(.55,av))*topa(nv/.6,0,1);a=ob
   }
   // El cuerpo gira con la curva, con su propia pesadez.
@@ -691,8 +702,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   publicar(q)
  }
  function choca(q,x,z,a,ax,az,aa){
-  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q)continue
-   const dx=o.x-x,dz=o.z-z;if(dx>2||dx<-2||dz>2||dz<-2||abs(o.desnivel-q.desnivel)>2.5)continue
+  for(let k=0;k<nj;k++){const o=A[JUNTO[k]],dx=o.x-x,dz=o.z-z;if(dx>2||dx<-2||dz>2||dz<-2)continue
    const ap=q._g===2&&q._bl>6||o._g===2&&o._bl>6||(q._f===8||o._f===8)&&o.lider===q.lider?.55:q._g===2&&o._g===2&&o._go===q._go&&o._ge===q._ge&&o._q/o._gl<q._q/q._gl?.75:1,d=toca(x,z,a,q._hl,q._r*ap,o);if(d<.004&&d<toca(ax,az,aa,q._hl,q._r*ap,o)-1e-7)return true}
   return false
  }
