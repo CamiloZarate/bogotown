@@ -3,8 +3,8 @@ import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
 import * as T from '../dist/three.module.min.js'
-import {abrirEquipo,giroEquipo} from '../dist/cicloviaEquipo.js'
-const archivo=readFileSync(new URL('../dist/calle/cicloviaEquipo.bin',import.meta.url)),b=gunzipSync(archivo)
+import {abrirEquipo,giroEquipo} from './ciclovia/abrirEquipo.mjs'
+const archivo=readFileSync(new URL('./ciclovia/equipo.bin',import.meta.url)),b=gunzipSync(archivo)
 assert(archivo.length<400*1024,'Pesa '+archivo.length)
 const {piezas}=abrirEquipo(b.buffer.slice(b.byteOffset,b.byteOffset+b.length),T),{abs,hypot}=Math
 const bicis=['ruta','urbana','mtb','nino','nina'],otras=['cascoRuta','cascoUrbano','cascoNino','sillaNino','patin','patineta','morral','caramanola','correa']

@@ -20,11 +20,11 @@ export function abrir(datos){
  return q
 }
 // ---- Ropa y pinturas (sRGB). Colores que se ven un domingo en la Séptima: mucho negro, azul, rojo y verde lima.
-const CAMISETA=[0xc8252c,0x1d4f9e,0xe8e6df,0x20242b,0xd8e23a,0x2a8a57,0xf07a21,0x5b9bd0,0x7b2341,0xe2b51f,0x2c3e63,0xd4567d,0x7d8790,0x18736f,0x5a3f86,0xf2f2ee]
-const PANTALON=[0x1b1d22,0x22262f,0x2a3145,0x3b3f45,0x151517,0x4a4e55,0x26364f,0x57304a]
+const CAMISETA=[0xa8323a,0x2c5590,0xdedcd5,0x23262c,0xc9cf4a,0x3a7d5a,0xcf7638,0x6d9cc4,0x6b2d42,0xd9d9d4,0x2f3d5a,0xb8607c,0x7d8790,0x2e6b69,0x26292f,0xe4e4e0,0x4b4f57,0x8fa7b5,0x1f2f4a]
+const PANTALON=[0x34373d,0x3a4150,0x3d4a63,0x55595f,0x2f3136,0x696d73,0x36507a,0x6b4560,0x7b8087]
 const PINTURA=[0x17191d,0xc4202a,0x1a55a8,0xe9e9e6,0x2e7f4f,0xe06a1c,0x6fb2d6,0xd9c326,0x7a7f86,0x7c2a50]
 const CASCO=[0xeeeeea,0x1b1c20,0xc4232b,0x1f5fb4,0xd6e03a,0x8b9096,0xe8e8e4,0x20222a]
-const NINOS=[0xe8447a,0x2a7fd0,0xf2c21c,0x35a85c,0xe4572c,0x8b52b5,0x36b3b8]
+const NINOS=[0xd0527d,0x3a78b5,0xdcb63a,0x4a9a66,0xcf5f3c,0x7f5aa3,0x4aa3a8,0xd9d9d4]
 const azar=(v,k)=>{let h=Math.imul(v+k*7919+17,2654435761);h^=h>>>15;h=Math.imul(h,1597334677);return ((h^h>>>13)>>>0)/4294967296}
 const de=(lista,v,k)=>lista[floor(azar(v,k)*lista.length)]
 
@@ -33,7 +33,7 @@ export function* secuencias(q,f,e,bicis){
  const inicio=[0];for(const [,n] of q.pasos)inicio.push(inicio.at(-1)+n)
  const cuantos=inicio.at(-1),sexo=f.mujer?cuantos:0
  const pie=(n,correa)=>function*(){const [,c]=q.pasos[n];for(let i=0;i<c;i++){const g=sexo+inicio[n]+i;yield aPie(e,q.giros,g,q.caderas,g,{correa})}}
- if(f.usos.includes('pie')){yield ['quieto',pie(0)];yield ['camina',pie(1)];yield ['trota',pie(2)];yield ['corre',pie(3)];yield ['correa',pie(1,1)];yield ['correaTrota',pie(2,1)]}
+ if(f.usos.includes('pie')||f.usos.includes('corre')){yield ['quieto',pie(0)];yield ['camina',pie(1)];yield ['trota',pie(2)];yield ['corre',pie(3)];yield ['correa',pie(1,1)];yield ['correaTrota',pie(2,1)]}
  for(const [b,p] of Object.entries(bicis))if(p?.anclas.biela&&f.usos.includes(b)){
   const k=tallaBici(e,p.anclas),A=p.anclas,vuelta=(n,op)=>function*(){for(let i=0;i<n;i++)yield ciclista(e,A,k,i/n,op)}
   yield ['bici.'+b,vuelta(24),k];yield ['espera.'+b,vuelta(1,{de:'espera'}),k];yield ['saluda.'+b,vuelta(24,{de:'saluda'}),k]
@@ -60,7 +60,9 @@ vec3 colorC(float c){return vec3(floor(c/65536.),mod(floor(c/256.),256.),mod(c,2
 `
 const TRAMA=`if(abs(asomaC)<.999){float r=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(asomaC>0.?r>asomaC:r<=1.+asomaC)discard;}
 `
-export async function gente({T,scene,altura,telefono=false,traer=descargar}){
+export async function gente({T,scene,altura,telefono=false,traer=descargar,suelo}){
+ // Los pies van sobre lo que dibuja la calle, que está más arriba que el relieve.
+ if(!suelo){const {piso}=await import('./cicloviaCalle.js');suelo=(x,z,a)=>piso(altura,x,z,a)}
  const q=abrir(await traer()),CUPO=telefono?40:150,raiz=new T.Group(),mallas=[],liberables=[]
  raiz.name='Gente de la ciclovía'
  raiz.userData.figuraSol=raiz.userData.anticiparMateriales=true
@@ -104,6 +106,8 @@ export async function gente({T,scene,altura,telefono=false,traer=descargar}){
   }
   figuras.push(g)
  }
+ for(const f of figuras){f.primera=Object.values(f.sec)[0];if(!f.primera)throw Error('Figura sin poses: '+f.clave)}
+ for(const p of Object.values(bicis))p.modos=Object.fromEntries(['bici','espera','saluda','sube','bebe'].map(m=>[m,m+'.'+p.nombre]))
  const hueco=(sueltos.cascoUrbano??sueltos.cascoRuta)?.anclas.cabeza??[.08,.1,.1]
  for(const f of figuras){
   const c=f.craneo;f.casco=max(.88,min(1.13,max(c.ancho/hueco[0]*.97,c.largo/hueco[2]*.97)))
@@ -122,16 +126,16 @@ export async function gente({T,scene,altura,telefono=false,traer=descargar}){
  // ---- Materiales
  const uniformes={puntosC:{value:puntos},posesC:{value:poses},luzC:{value:luz},tintaC:{value:tinta},escalaC:{value:new T.Vector4(...q.centro,q.escala)},
   ejesC:{value:Object.values(bicis).filter(p=>p.anclas.biela).map(({anclas:a})=>new T.Vector4(a.ejeTras[0],a.ejeTras[1],a.ejeDel[1],a.largoBiela))},
-  cascosC:{value:figuras.map(f=>new T.Vector4(f.craneo.y,f.craneo.z,f.casco,0))},huecoC:{value:new T.Vector3(...(sueltos.cascoUrbano?.anclas.cabeza??[.08,.1,.1]))},
+  cascosC:{value:figuras.map(f=>new T.Vector4(f.craneo.y,f.craneo.z,f.casco,0))},piesC:{value:figuras.map(f=>new T.Vector3(f.rep[13][0],f.rep[13][1],f.rep[13][2]))},huecoC:{value:new T.Vector3(...(sueltos.cascoUrbano?.anclas.cabeza??[.08,.1,.1]))},
   bielaC:{value:Object.values(bicis).filter(p=>p.anclas.biela).map(({anclas:a})=>new T.Vector2(...a.biela))}}
  const tipoBici={};Object.values(bicis).filter(p=>p.anclas.biela).forEach((p,i)=>{tipoBici[p.nombre]=i})
  const nb=max(1,uniformes.ejesC.value.length)
  const lugar=`(vec3(a.xyz)/65535.*escalaC.w-escalaC.xyz)`
  const persona=s=>{
   Object.assign(s.uniforms,uniformes)
-  s.vertexShader=COMUN(ANCHO)+`uniform vec4 escalaC,cascosC[${figuras.length}];uniform vec3 huecoC;attribute vec4 gestoC,tinteC;varying vec2 uvC;varying float asomaC;flat varying vec3 telaC;
+  s.vertexShader=COMUN(ANCHO)+`uniform vec4 escalaC,cascosC[${figuras.length}];uniform vec3 huecoC,piesC[${figuras.length}];attribute vec4 gestoC,tinteC;varying vec2 uvC;varying float asomaC;flat varying vec3 telaC;
 `+s.vertexShader.replace('void main() {',`void main() {
- int iC=gl_VertexID+int(gestoC.w+.5);uvec4 a=puntoC(iC,0),b=puntoC(iC,1);ivec2 fC=ivec2(gestoC.xy+.5);
+ int iC=gl_VertexID+int(abs(gestoC.w)+.5);uvec4 a=puntoC(iC,0),b=puntoC(iC,1);ivec2 fC=ivec2(gestoC.xy+.5);
  vec2 wC=vec2(float(b.w&255u),float(b.w>>8u))/255.;
  mat3x4 poseC=huesoC(float(b.z&31u),fC,gestoC.z)*wC.x;
  if(wC.y>0.)poseC+=huesoC(float((b.z>>5u)&31u),fC,gestoC.z)*wC.y;
@@ -141,6 +145,8 @@ export async function gente({T,scene,altura,telefono=false,traer=descargar}){
    .replace('#include <begin_vertex>',`vec3 transformed=${lugar};
  // Con casco, el pelo que sobra se acomoda por dentro.
  if(tinteC.w>.5&&(b.z&31u)==4u){vec4 h=cascosC[int(tinteC.w-.5)];vec3 o=vec3(0.,h.xy),r=(transformed-o)/(huecoC*h.z);float l=length(r);if(transformed.y>h.x-.02&&l>.96)transformed=o+(transformed-o)*mix(1.,.96/l,smoothstep(h.x-.02,h.x+.01,transformed.y));}
+ // Dentro de la bota de patín el zapato se encoge.
+ if(gestoC.w<0.&&((b.z&31u)==13u||(b.z&31u)==16u)){vec3 t=piesC[int(abs(tinteC.w)-.5)];t.x=abs(t.x)*sign(transformed.x);transformed=mix(transformed,t,.92);}
  transformed=vec4(transformed,1.)*poseC;`)
   s.fragmentShader='uniform sampler2D luzC,tintaC;varying vec2 uvC;varying float asomaC;flat varying vec3 telaC;\n'+s.fragmentShader
    .replace('void main() {','void main() {\n'+TRAMA+`vec2 mC=uvC*.5;if(texture2D(tintaC,mC+.5).r<.42)discard;`)
@@ -165,7 +171,11 @@ vec3 girarC(vec3 p,int parte,bool punto){
  vec4 acC=vec4(float(b.y&15u),float((b.y>>4u)&15u),float((b.y>>8u)&15u),float(b.y>>12u))/15.;
  pinturaC=pow(vec3(float(b.x>>11u)/31.,float((b.x>>5u)&63u)/63.,float(b.x&31u)/31.),vec3(2.2))*mix(vec3(1.),pow(colorC(tinteC.x),vec3(2.2)),acC.x)*mix(vec3(1.),pow(colorC(tinteC.y),vec3(2.2)),acC.w);brilloC=acC.yz;
  mat3x4 huesoEn=mat3x4(1.,0.,0.,0.,0.,1.,0.,0.,0.,0.,1.,0.);
- if(poseEn.w>-.5)huesoEn=huesoC(poseEn.w,ivec2(poseEn.xy+.5),poseEn.z);`)
+ if(poseEn.w>-.5){
+  huesoEn=huesoC(poseEn.w,ivec2(poseEn.xy+.5),poseEn.z);
+  // La caña de la bota sigue a la canilla.
+  if(poseEn.w>12.5&&(poseEn.w<13.5||poseEn.w>15.5)){float y=float(a.y)/65535.*escalaC.w-escalaC.y;huesoEn+=(huesoC(poseEn.w-1.,ivec2(poseEn.xy+.5),poseEn.z)-huesoEn)*smoothstep(.07,.17,y);}
+ }`)
    .replace('#include <beginnormal_vertex>','vec3 objectNormal=normalize(vec4(girarC(normalC(a.w),parteC,false),0.)*huesoEn);')
    .replace('#include <begin_vertex>',`vec3 transformed=girarC(${lugar},parteC,true);
  if(equipoC.w<-.5)transformed=transformed*(-equipoC.w-1.)+vec3(tinteC.w,equipoC.yz);
@@ -197,9 +207,9 @@ vec3 girarC(vec3 p,int parte,bool punto){
   o.userData.datos=atributos.map(a=>g.attributes[a]);mallas.push(o);raiz.add(o);liberables.push(g)
   return o
  }
- const NC=telefono?6:34,NB=telefono?2:9,NM=telefono?0:22,PERROS=telefono?3:12
+ const NC=telefono?4:22,NB=telefono?2:6,NM=telefono?0:13,PERROS=telefono?3:12
  const pCerca=agregar('Ciclovía: personas',q.largo[0],NC+6,mP,['gestoC','tinteC']),pLejos=agregar('Ciclovía: personas lejos',q.largo[1],CUPO+20,mP,['gestoC','tinteC'])
- const LB=q.largos.bici,AE=['equipoC','tinteC','poseEn'],bCerca=agregar('Ciclovía: bicicletas',LB[0],NB+4,mE,AE),bMedia=NM?agregar('Ciclovía: bicicletas a media distancia',LB[1],NM+6,mE,AE):null
+ const LB=q.largos.bici,AE=['equipoC','tinteC','poseEn'],bCerca=agregar('Ciclovía: bicicletas',LB[telefono?1:0],NB+4,mE,AE),bMedia=NM?agregar('Ciclovía: bicicletas a media distancia',LB[1],NM+6,mE,AE):null
  const bLejos=agregar('Ciclovía: bicicletas lejos',LB[2],CUPO,mE,AE)
  const LS=q.largos.suelto,sCerca=LS.length?agregar('Ciclovía: cascos y morrales',LS[0],NC*2,mE,AE):null,sLejos=LS.length?agregar('Ciclovía: cascos lejos',LS[1],CUPO,mE,AE):null
  // Mancha de contacto: larga bajo una bicicleta, redonda bajo una persona.
@@ -268,7 +278,7 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
     const [cruz,patas,ancho]=e.r,k=cruz/(.6-vientre*(1-patas)),v=a.v||0,p=v<.12?ciclos.quieto:v/(ciclos.paso.zancada*k)>2.9?ciclos.trote:ciclos.paso
     e.fase=(e.fase+(p.zancada?v*dt/(p.zancada*k):dt/4))%1
     const h=malla.count;if(h>=PERROS)break
-    const t=e.fase*p.n,j=floor(t),f0=p.de+j%p.n,f1=p.de+(j+1)%p.n,fk=t-j,y=altura(a.x,a.z)-oy,D=malla.userData.datos,h4=h*4
+    const t=e.fase*p.n,j=floor(t),f0=p.de+j%p.n,f1=p.de+(j+1)%p.n,fk=t-j,y=suelo(a.x,a.z,a.a)-oy,D=malla.userData.datos,h4=h*4
     matriz(dx,y,dz,a.a+PI,0,0,k);for(let q=0;q<3;q++)me[q]*=ancho
     let r=D[0].array;r[h4]=f0;r[h4+1]=f1;r[h4+2]=fk;r[h4+3]=patas;r=D[1].array;for(let q=0;q<4;q++)r[h4+q]=e.c[q]
     // Correa: de la mano del dueño al collar, en el espacio del perro.
@@ -290,23 +300,35 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   }}
  }
  // ---- Quién es quién
- const con=u=>figuras.filter(f=>f.usos.includes(u)),listas={pie:con('pie'),urbana:con('urbana'),mtb:con('mtb'),ruta:con('ruta'),nino:con('nino'),nina:con('nina'),patin:con('patin'),patineta:con('patineta'),silla:con('silla')}
+ const con=u=>figuras.filter(f=>f.usos.includes(u)),listas={pie:con('pie'),corre:con('corre'),urbana:con('urbana'),mtb:con('mtb'),ruta:con('ruta'),nino:con('nino'),nina:con('nina'),patin:con('patin'),patineta:con('patineta'),silla:con('silla')}
  for(const k in listas)if(!listas[k].length)listas[k]=k==='nino'||k==='nina'?[]:listas.pie
+ const montables=['urbana','mtb','ruta'].filter(k=>bicis[k]&&listas[k].length&&listas[k][0].usos.includes(k))
  const estados=[],M=new T.Matrix4(),me=M.elements
  const nuevo=()=>({vivo:false,clase:'',variante:-1,x:0,z:0,f:null,bici:null,modo:'',sec:null,antes:null,mezcla:1,cambio:.2,fase:0,rueda:0,nivel:0,asoma:0,c1:0,c2:0,c3:0,c4:0,casco:null,morral:null,escala:1,y:0,cuesta:0,ladeo:0,a:0,semilla:0,alterna:0,
   fA:0,fB:0,fk:0,nino:null,perro:0,reloj:0})
+ // La persona menos vista por ahí cerca, para que no se repitan cara y ropa.
+ function escoger(l,s,v){
+  let mejor=l[0],m=Infinity
+  for(let i=0;i<l.length;i++){
+   const f=l[i];let c=azar(v,40+i)*.012
+   for(const e of estados)if(e&&e!==s&&e.vivo&&(e.f===f||e.nino===f)){const x=e.x-s.x,z=e.z-s.z;c+=1/(12+hypot(x,z))}
+   if(c<m){m=c;mejor=f}
+  }
+  return mejor
+ }
  function vestir(s,a){
   const v=a.variante|0,c=a.clase;s.semilla=v;s.vivo=true;s.clase=c;s.variante=v;s.asoma=0;s.sec=null;s.antes=null;s.mezcla=1;s.modo='';s.rueda=azar(v,3);s.nivel=-1;s.fase=azar(v,1)
   let tipo=null
   if(c==='biciNino')tipo=azar(v,2)<.4&&bicis.nina&&listas.nina.length?'nina':'nino'
   else if(c==='biciSilla')tipo='urbana'
   else if(c==='bici')tipo=a.bici===2?'ruta':a.bici===1?'mtb':'urbana'
-  if(tipo&&!bicis[tipo])tipo=Object.keys(tipoBici)[0]
+  if(tipo&&!(bicis[tipo]&&listas[tipo].length))tipo=montables[0]
   s.bici=tipo&&bicis[tipo]
-  const l=listas[tipo??(c==='patina'?'patin':c==='patineta'?'patineta':'pie')]
-  s.f=l.length?l[floor(azar(v,4)*l.length)]:figuras[0]
-  const t=s.f.tintes??{}
-  s.c1=de(t.arriba??CAMISETA,v,5);s.c2=de(t.abajo??PANTALON,v,6)
+  const l=listas[tipo??(c==='patina'?'patin':c==='patineta'?'patineta':c==='corre'||c==='trota'?'corre':'pie')]
+  s.x=a.x;s.z=a.z;s.f=null;s.f=l.length?escoger(l,s,v):figuras[0]
+  const t=s.f.tintes??{},colores=t.arriba??CAMISETA
+  for(let k=0;k<4;k++){s.c1=de(colores,v,5+k*31);let otro=false;for(const e of estados)if(e!==s&&e?.vivo&&e.f===s.f&&e.c1===s.c1)otro=true;if(!otro)break}
+  s.c2=de(t.abajo??PANTALON,v,6)
   s.c3=de(s.f.nino?NINOS:PINTURA,v,7);s.c4=de(PINTURA,v,8)
   s.casco=sueltos[c==='biciNino'?'cascoNino':tipo==='ruta'?'cascoRuta':'cascoUrbano'];if(!s.casco||!(tipo||c==='patina'||c==='patineta')||(tipo==='urbana'||tipo==='mtb')&&azar(v,9)<.3)s.casco=null
   s.c5=de(s.f.nino?NINOS:CASCO,v,10);s.morral=tipo!=='ruta'&&c!=='biciSilla'&&c!=='corre'&&c!=='biciNino'&&azar(v,11)<.22?sueltos.morral:null
@@ -315,8 +337,9 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   s.nino=c==='biciSilla'&&sueltos.sillaNino&&listas.silla[0]?.sec.silla?listas.silla[floor(azar(v,13)*listas.silla.length)]:null
  }
  function secuencia(s,modo){
-  const c=s.f.sec,x=s.bici?c[modo+'.'+s.bici.nombre]??c['bici.'+s.bici.nombre]:c[modo]??c.camina??c.quieto
-  if(x===s.sec||!x)return
+  // Siempre hay pose: la del modo, la de andar o, si faltara, la primera que tenga esa persona.
+  const c=s.f.sec,x=(s.bici?c[s.bici.modos[modo]??'']??c[s.bici.modos.bici]:c[modo]??c.camina)??s.f.primera
+  if(x===s.sec)return
   if(s.sec){s.antes=s.fk>.5?s.fB:s.fA;s.mezcla=0;s.cambio=s.bici?.38:.25}
   s.sec=x;s.modo=modo
  }
@@ -343,12 +366,14 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   o.count++
  }
  const radioA=telefono?26:80
- let radioP=telefono?9:22,radioB=telefono?5:9,radioM=telefono?0:24,cuenta=0
+ let radioP=telefono?8:18,radioB=telefono?6:7,radioM=telefono?0:19,cuenta=0
+ // En celular «cerca» es la malla media.
+ const base=(p,n)=>p.base[n===2&&telefono?1:2-n]
  // Nivel con cambio gradual: `nivel` va de 0 (lejos) a 1 (cerca) y en medio se dibujan los dos, tramados.
  const ir=(v,meta,dt)=>v<0?meta:v<meta?min(meta,v+dt*4):max(meta,v-dt*4)
- const dibujarPersona=(s,f,asoma,c1,c2,cerca,casco)=>{
-  if(cerca>0)meter(pCerca,s.fA,s.fB,s.fk,f.base[0],c1,c2,cerca<1?cerca*asoma:asoma,casco)
-  if(cerca<1)meter(pLejos,s.fA,s.fB,s.fk,f.base[1],c1,c2,cerca>0?-(1-cerca):asoma,casco)
+ const dibujarPersona=(s,f,asoma,c1,c2,cerca,casco,bota)=>{
+  if(cerca>0)meter(pCerca,s.fA,s.fB,s.fk,bota?-f.base[0]:f.base[0],c1,c2,cerca<1?cerca*asoma:asoma,casco)
+  if(cerca<1)meter(pLejos,s.fA,s.fB,s.fk,bota?-f.base[1]:f.base[1],c1,c2,cerca>0?-(1-cerca):asoma,casco)
  }
  // Pieza suelta colgada de un hueso (−1: del cuerpo entero), en el lugar que tiene con la persona en reposo.
  const colgar=(o,p,s,hueso,x,y,z,k,c1,c2)=>meter(o,p.base[o===sCerca?0:1],y,z,-1-k,c1,c2,s.asoma,x,s.fA,s.fB,s.fk,hueso)
@@ -376,8 +401,8 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
    const dx=a.x-px,dz=a.z-pz,d2=dx*dx+dz*dz,v=a.v||0
    // El suelo se consulta cada pocos cuadros lejos y siempre cerca.
    if(!s.asoma||d2<900||(cuenta+i)%4===0){
-    const y=altura(a.x,a.z);s.y=y
-    if(s.bici&&(!s.asoma||(cuenta+i)%3===0)){const u=sin(a.a)*.6,w=-cos(a.a)*.6;s.meta=atan((altura(a.x+u,a.z+w)-altura(a.x-u,a.z-w))/1.2)}
+    const y=suelo(a.x,a.z,a.a);s.y=y
+    if(s.bici&&(!s.asoma||(cuenta+i)%3===0)){const u=sin(a.a)*.6,w=-cos(a.a)*.6;s.meta=atan((suelo(a.x+u,a.z+w,a.a)-suelo(a.x-u,a.z-w,a.a))/1.2)}
    }
    s.cuesta+=((s.meta||0)-s.cuesta)*min(1,s.asoma?dt*6:1)
    const avance=v*dt;s.x=a.x;s.z=a.z;s.asoma=min(1,s.asoma+dt*2.2)
@@ -412,15 +437,15 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
     if(sube){s.vb=s.nb;s.nb=c;s.tb=.25}
     const mz=s.tb>0?1-s.tb/.25:1;if(s.tb>0)s.tb-=dt
     const L=[bLejos,bMedia,bCerca]
-    meter(L[s.nb],e.base[2-s.nb],fase,s.rueda,t,s.c3,s.c4,mz<1?mz:s.asoma,0,0,0,0,-1)
-    if(mz<1)meter(L[s.vb],e.base[2-s.vb],fase,s.rueda,t,s.c3,s.c4,-(1-mz),0,0,0,0,-1)
+    meter(L[s.nb],base(e,s.nb),fase,s.rueda,t,s.c3,s.c4,mz<1?mz:s.asoma,0,0,0,0,-1)
+    if(mz<1)meter(L[s.vb],base(e,s.vb),fase,s.rueda,t,s.c3,s.c4,-(1-mz),0,0,0,0,-1)
    }
    matriz(x,y,z,a.a,s.bici?s.cuesta:0,s.ladeo,s.bici?s.sec.talla:s.escala)
-   dibujarPersona(s,s.f,s.asoma,s.c1,s.c2,s.nivel,s.casco?s.f.indice+1:0)
+   dibujarPersona(s,s.f,s.asoma,s.c1,s.c2,s.nivel,(s.casco?1:-1)*(s.f.indice+1),a.clase==='patina')
    if(sLejos&&d2<radioA*radioA)arreos(s,s.nivel>.5?sCerca:sLejos,s.modo)
    if(s.nino){
     const f=s.nino,c=f.sec.silla,t=(s.reloj=(s.reloj+dt*.12)%1)*c.n,j=floor(t);s.fA=c.de+j%c.n;s.fB=c.de+(j+1)%c.n;s.fk=t-j
-    matriz(x,y,z,a.a,s.cuesta,s.ladeo,c.talla);dibujarPersona(s,f,s.asoma,s.n1,s.n2,s.nivel,sueltos.cascoNino?f.indice+1:0)
+    matriz(x,y,z,a.a,s.cuesta,s.ladeo,c.talla);dibujarPersona(s,f,s.asoma,s.n1,s.n2,s.nivel,(sueltos.cascoNino?1:-1)*(f.indice+1))
     if(d2<radioA*radioA){
      const o=s.nivel>.5?sCerca:sLejos;if(sueltos.cascoNino)colgar(o,sueltos.cascoNino,s,4,0,f.craneo.y,f.craneo.z,f.casco,s.n3,0x18191c)
      const u=s.bici.anclas.silla;matriz(x,y,z,a.a,s.cuesta,s.ladeo,1);colgar(o,sueltos.sillaNino,s,-1,u[0],u[1],u[2],1,s.c4,0x2a2c30)
@@ -433,8 +458,10 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
    }
   }
   perros?.pintar(actores,n,estados,px,oy,pz,dt)
+  // Se mueve con la cámara: la sombra del sol, que se dibuja antes, necesita ya su lugar de este cuadro.
+  raiz.updateMatrixWorld(true)
   // El radio de cerca se acomoda para no pasar del cupo.
-  radioP+=((nP>=NC?radioP*.9:telefono?9:22)-radioP)*min(1,dt*2)
+  radioP+=((nP>=NC?radioP*.9:telefono?8:18)-radioP)*min(1,dt*2)
   for(const m of mallas){
    m.visible=m.count>0;if(!m.count)continue
    m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,m.count*16);m.instanceMatrix.needsUpdate=true

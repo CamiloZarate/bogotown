@@ -2,7 +2,7 @@
 //   node source/personas/ciclovia.mjs          necesita ffmpeg y cwebp; LAMINA=<carpeta> deja las láminas para verlas
 // Cada figura es la cabeza de una persona de dist/calle sobre el cuerpo de otra, con ropa deportiva (ciclovia_ropa.mjs). Todas
 // quedan en una sola tabla de puntos y una sola lámina, para dibujarse juntas en una llamada: la malla se parte en tiras de
-// ocho puntos y seis triángulos, iguales para todos, y cada instancia dice en qué punto de la tabla empieza la suya.
+// seis puntos y cuatro triángulos, iguales para todos, y cada instancia dice en qué punto de la tabla empieza la suya.
 // Formato, comprimido con gzip: largo del encabezado (uint32), encabezado JSON y bloques alineados a 4 bytes.
 import {execFileSync} from 'node:child_process'
 import {copyFileSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
@@ -11,19 +11,50 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {gunzipSync,gzipSync} from 'node:zlib'
 import * as T from '../../dist/three.module.min.js'
-import {abrirEquipo} from '../../dist/cicloviaEquipo.js'
+import {abrirEquipo} from '../ciclovia/abrirEquipo.mjs'
 import {protagonista} from '../../dist/protagonista.js'
 import {simplificar} from './lejos.mjs'
 import {HUESOS,L,persona,pesoDe,islas,ajustar,pintar,tonoPiel,prendas,brillo} from './ciclovia_ropa.mjs'
 import {FIGURAS} from './ciclovia_figuras.mjs'
 const {abs,min,max,hypot,floor,ceil,round,sqrt,cos,sin}=Math
 const dist=new URL('../../dist/',import.meta.url),BALDOSA=512,COLUMNAS=4,FILAS=ceil(FIGURAS.length/COLUMNAS)
-const CERCA=2800,LEJOS=620,TIRA=8,tmp=mkdtempSync(join(tmpdir(),'ciclovia-'))
+const CERCA=2800,LEJOS=620,TIRA=6,tmp=mkdtempSync(join(tmpdir(),'ciclovia-'))
 const ESCALA=2.6,CENTRO=[1.3,.2,1.3]  // metros que cubren los 16 bits
 
+// Cambia los tacones del cuerpo por los zapatos de otra persona: sus islas de pie, colgadas del mismo tobillo. La foto queda doble,
+// la del cuerpo a la izquierda y la de los zapatos a la derecha, así que se reduce a la mitad del ancho sólo lo que no es zapato.
+function conPies(q,z){
+ if(!z)return q
+ const iq=islas(q),iz=islas(z),baja=q.rep[13][1]-z.rep[13][1],r={...q,rep:q.rep.map(p=>[p[0],p[1]-baja,p[2]])}
+ const P=[],N=[],UV=[],J=[],W=[],I=[],foto=Buffer.alloc(L*L*4),mapa=[new Map(),new Map()]
+ const poner=(o,k,i,d,u)=>{
+  if(mapa[k].has(i))return mapa[k].get(i)
+  P.push(o.P[3*i]+d[0],o.P[3*i+1]+d[1],o.P[3*i+2]+d[2]);N.push(...o.N.slice(3*i,3*i+3));UV.push(...u(o.UV[2*i],o.UV[2*i+1]));J.push(...o.J.slice(4*i,4*i+4));W.push(...o.W.slice(4*i,4*i+4))
+  mapa[k].set(i,P.length/3-1);return P.length/3-1
+ }
+ // La foto del cuerpo se conserva; los zapatos van en una franja abajo a la derecha que ninguna isla usa (se busca).
+ const usado=new Uint8Array(L*L);for(const s of iq.lista)if(s.pie<=.5){const [a,b,c,d]=s.caja.map(v=>v*L);for(let y=max(0,floor(b)-3);y<min(L,d+3);y++)usado.fill(1,y*L+max(0,floor(a)-3),y*L+min(L,ceil(c)+3))}
+ q.foto.copy(foto);const pies=iz.lista.filter(s=>s.pie>.5),sitios=new Map()
+ for(const s of pies.sort((a,b)=>(b.caja[3]-b.caja[1])-(a.caja[3]-a.caja[1]))){
+  const [a,b,c,d]=s.caja.map((v,k)=>k<2?floor(v*L)-1:ceil(v*L)+1);let hecho=null
+  for(const e of [1,.75,.5,.35]){
+   const w=ceil((c-a)*e)+4,h=ceil((d-b)*e)+4
+   for(let y=0;y<L-h&&!hecho;y+=4)for(let x=0;x<L-w;x+=4){let libre=true;for(let j=y;j<y+h&&libre;j+=3)for(let i=x;i<x+w;i+=3)if(usado[j*L+i]){libre=false;x=i-i%4;break}if(libre){hecho=[x+2,y+2,e,a,b,w,h];break}}
+   if(hecho)break
+  }
+  if(!hecho)throw Error('Los zapatos no caben en la foto')
+  const [X,Y,e,,,w,h]=hecho;for(let y=-2;y<h-2;y++){usado.fill(1,(Y+y)*L+X-2,(Y+y)*L+X+w-2);for(let x=-2;x<w-2;x++){const o=((Y+y)*L+X+x)*4,i=(max(0,min(L-1,round(b+y/e)))*L+max(0,min(L-1,round(a+x/e))))*4;z.foto.copy(foto,o,i,i+4)}}
+  sitios.set(s,hecho)
+ }
+ for(let t=0;t<q.I.length;t+=3)if(iq.lista[iq.de[q.I[t]]].pie<=.5)for(let k=0;k<3;k++)I.push(poner(q,0,q.I[t+k],[0,-baja,0],(u,v)=>[u,v]))
+ for(let t=0;t<z.I.length;t+=3){const s=iz.lista[iz.de[z.I[t]]];if(s.pie<=.5)continue
+  const lado=z.P[3*z.I[t]]*z.rep[13][0]>0?13:16,[X,Y,e,a,b]=sitios.get(s),d=[r.rep[lado][0]-z.rep[lado][0],0,r.rep[lado][2]-z.rep[lado][2]]
+  for(let k=0;k<3;k++)I.push(poner(z,1,z.I[t+k],d,(u,v)=>[(X+(u*L-a)*e)/L,(Y+(v*L-b)*e)/L]))}
+ return {...r,P:Float32Array.from(P),N:Float32Array.from(N),UV:Float32Array.from(UV),J:Uint8Array.from(J),W:Float32Array.from(W),I:Uint32Array.from(I),foto}
+}
 // ---- Una figura: puntos {p,n,uv,j,w,foto,zona}, triángulos y sus dos fotos.
 function figura(f){
- const q=persona(f.cuerpo,tmp),h=persona(f.cabeza,tmp),iq=islas(q),ih=f.cabeza===f.cuerpo?iq:islas(h)
+ const q=conPies(persona(f.cuerpo,tmp),f.pies&&persona(f.pies,tmp)),h=persona(f.cabeza,tmp),iq=islas(q),ih=f.cabeza===f.cuerpo?iq:islas(h)
  const tono=f.tono??[1,1,1],piel=tonoPiel(h,ih).map((c,i)=>c*tono[i]),pielCuerpo=tonoPiel(q,iq)
  const [prenda,cfg]=f.ropa,ropa=prendas[prenda](cfg);ropa.sexo=f.mujer
  const P=ajustar(q,ropa,iq),{foto,mascara}=pintar(q,ropa,iq,piel)
@@ -166,7 +197,7 @@ function imprimir(g,k,{piezas}){
  }
 }
 
-// ---- Tiras de ocho puntos. Un triángulo que falta se rellena repitiendo el último punto.
+// ---- Tiras. Un triángulo que falta se rellena repitiendo el último punto.
 function tiras(tri){
  const nt=tri.length/3,usado=new Uint8Array(nt),lados=new Map(),salida=[]
  const llave=(a,b)=>a*65536+b
@@ -197,10 +228,10 @@ function anotar(v){
  return [...v.p.map((x,i)=>max(0,min(65535,round((x+CENTRO[i])/ESCALA*16383)*4))),octa(v.n),...v.final.map(x=>max(0,min(65535,round(x*8191)*8))),a[0]|b[0]<<5|c[0]<<10|(v.zona==='pierna'?32768:0),pa|pb<<8]
 }
 
-// ---- Equipo (dist/cicloviaEquipo.js): bicicletas y accesorios en la misma forma de tabla. Segundo texel: color 565, acabado
+// ---- Equipo (source/ciclovia/equipo.bin): bicicletas y accesorios en la misma forma de tabla. Segundo texel: color 565, acabado
 // (cuatro medios bytes: pintura 1, rugosidad, metal, pintura 2) y parte que gira.
 function equipo(){
- let d=readFileSync(new URL('calle/cicloviaEquipo.bin',dist));if(d[0]===31)d=gunzipSync(d)
+ let d=readFileSync(new URL('../ciclovia/equipo.bin',import.meta.url));if(d[0]===31)d=gunzipSync(d)
  const {piezas}=abrirEquipo(d.buffer.slice(d.byteOffset,d.byteOffset+d.length),T),grupos={bici:[],suelto:[]}
  const sacar=(g,meta,espejo)=>{
   const {position:p,normal:n,color:c,acabado:a,giro}=g.attributes,P=Float32Array.from(p.array,x=>round(x*1e5)/1e5)
@@ -212,11 +243,11 @@ function equipo(){
  }
  for(const [k,p] of Object.entries(piezas)){
   // La caramañola va acostada en la mano: su eje queda del lado del pulgar.
-  if(k==='caramanola')for(const g of new Set([p.geometria,p.lejana])){g.translate(0,-.085,0);g.rotateX(-Math.PI/2)}
+  if(k==='caramanola')for(const g of new Set([p.media,p.lejana])){g.translate(0,-.085,0);g.rotateX(-Math.PI/2)}
   if(k.includes('.')||k==='correa')continue
-  const bici=!!p.anclas.biela,niveles=bici?[sacar(p.geometria),sacar(p.media??p.geometria,1700),sacar(p.lejana)]:[sacar(p.geometria,620),sacar(p.lejana,140)]
+  const bici=!!p.anclas.biela,niveles=bici?[sacar(p.geometria),sacar(p.media),sacar(p.lejana)]:[sacar(p.media),sacar(p.lejana)]
   grupos[bici?'bici':'suelto'].push({nombre:k,anclas:p.anclas,niveles})
-  if(k==='patin')grupos.suelto.push({nombre:'patinIzq',anclas:p.anclas,niveles:[sacar(p.geometria,620,1),sacar(p.lejana,140,1)]})
+  if(k==='patin')grupos.suelto.push({nombre:'patinIzq',anclas:p.anclas,niveles:[sacar(p.media,0,1),sacar(p.lejana,0,1)]})
  }
  return grupos
 }
@@ -270,7 +301,7 @@ try{
   // Las copias de costura deben coincidir exactamente para que el reductor las reconozca: se redondean igual.
   for(let i=0;i<P.length;i++)P[i]=round(P[i]*1e5)/1e5
   const niveles=[CERCA,LEJOS].map(n=>tiras([...simplificar(P,Uint16Array.from(g.tri),n,importa,n===LEJOS)]))
-  console.log(f.clave,f.cabeza+'+'+f.cuerpo,g.tri.length/3,'→',niveles.map(n=>n.length/8+' tiras').join(' y '),'· escala',c.e.toFixed(2))
+  console.log(f.clave,f.cabeza+'+'+f.cuerpo,g.tri.length/3,'→',niveles.map(n=>n.length/TIRA+' tiras').join(' y '),'· escala',c.e.toFixed(2))
   return {f,g,niveles}
  })
  for(const n of [0,1])mayor[n]=max(...mallas.map(m=>m.niveles[n].length))
@@ -283,7 +314,7 @@ try{
  for(const [g,lista] of Object.entries(sobre)){
   if(!lista.length)continue
   largos[g]=lista[0].niveles.map((_,n)=>max(...lista.map(p=>p.niveles[n].length)))
-  for(const p of lista){const base=p.niveles.map((t,n)=>{const b=puntos.length/8;for(const v of t)puntos.push(...v);for(let i=t.length;i<largos[g][n];i++)puntos.push(...t.at(-1));return b});piezas.push({nombre:p.nombre,grupo:g,base,anclas:p.anclas});console.log(p.nombre,p.niveles.map(t=>t.length/8+' tiras').join(', '))}
+  for(const p of lista){const base=p.niveles.map((t,n)=>{const b=puntos.length/8;for(const v of t)puntos.push(...v);for(let i=t.length;i<largos[g][n];i++)puntos.push(...t.at(-1));return b});piezas.push({nombre:p.nombre,grupo:g,base,anclas:p.anclas});console.log(p.nombre,p.niveles.map(t=>t.length/TIRA+' tiras').join(', '))}
  }
  const gris=(nombre,datos,w,h,q)=>{
   const a=join(tmp,nombre+'.png'),b=join(tmp,nombre+'.webp')
@@ -304,5 +335,5 @@ try{
  const largo=Buffer.alloc(4);largo.writeUInt32LE(Buffer.byteLength(cabeza))
  const crudo=Buffer.concat([largo,Buffer.from(cabeza),...partes]),final=gzipSync(crudo,{level:9})
  writeFileSync(new URL('calle/ciclovia.bin',dist),final)
- console.log('ciclovia.bin',(final.length/1024).toFixed(),'KB ·',puntos.length/8,'puntos · láminas',(luz.length/1024).toFixed(),'y',(tinta.length/1024).toFixed(),'KB · tiras',mayor.map(x=>x/8).join(' y '))
+ console.log('ciclovia.bin',(final.length/1024).toFixed(),'KB ·',puntos.length/8,'puntos · láminas',(luz.length/1024).toFixed(),'y',(tinta.length/1024).toFixed(),'KB · tiras',mayor.map(x=>x/TIRA).join(' y '))
 }finally{rmSync(tmp,{recursive:true,force:true})}
