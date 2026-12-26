@@ -1,0 +1,164 @@
+// Lleva los 16 tramos oficiales de la ciclovía a las calzadas del juego.
+//
+//   node source/ciclovia/compilar.mjs     (reescribe dist/cicloviaRuta.js)
+//
+// ruta.geojson: IDRD, «Ciclovía», datos abiertos de Bogotá, CC BY 4.0. Cada trazo se casa con la red vial de
+// dist/ciudad y queda sobre el eje de la calzada que se cierra. Donde el trazo oficial va por el separador,
+// `guias` dice cuál calzada es y por qué. En la Alameda El Porvenir, sin calle, va por la ciclorruta que dibuja el juego (`libres`).
+import {readFileSync,writeFileSync} from 'node:fs'
+import {readFile} from 'node:fs/promises'
+import {casar,celdasDe,crearRed,enLinea,medir} from './red.mjs'
+import {guias,libres,recortes,saltos,uniones} from './guias.mjs'
+import {centroSemaforo,haySemaforo} from '../../dist/semaforosDatos.js'
+
+globalThis.fetch=async p=>new Response(await readFile(new URL('../../dist/'+String(p).split('?')[0],import.meta.url)))
+const {altura,cargarPagina,cargarRelieve}=await import('../../dist/relieve.js')
+const {offsetPuente}=await import('../../dist/viaductos.js')
+const {offsetPaso,pasoDeRuta}=await import('../../dist/desniveles.js')
+const {hypot,abs,round,min,max,atan2,ceil,sqrt}=Math
+const xz=([lon,lat])=>{const n=(lat-4.6771797)*110585,e=(lon+74.0526848)*110954;return [-.4579*n+.889*e,-.889*n-.4579*e]}
+const datos=JSON.parse(readFileSync(new URL('ruta.geojson',import.meta.url)))
+const oficiales=datos.features.map(({properties:p,geometry:g})=>({id:p.identificador_del_tramo,nombre:p.Nombre_Tramo,via:p['Dirección'],horario:p.Horario.match(/\d+:\d+/g).map(h=>{const [a,b]=h.split(':');return +a+b/60}),lineas:(g.type==='MultiLineString'?g.coordinates:[g.coordinates]).map(l=>l.map(xz))}))
+const red=crearRed(celdasDe(oficiales.flatMap(t=>t.lineas)))
+await cargarRelieve()
+
+// Vuelta en redondo sobre los mismos puntos: la deja el casado cuando el trazo se pasa de una esquina.
+function sinRetrocesos(P){
+ for(let seguir=true;seguir;){
+  seguir=false
+  for(let k=1;k<P.length-1;k++){const [a,b]=P[k-1],[c,d]=P[k],[e,f]=P[k+1],u=c-a,v=d-b,U=e-c,V=f-d,L=hypot(u,v)*hypot(U,V)
+   if(L&&(u*U+v*V)/L<-.985&&!P[k+1][3]&&!P[k][3]){P.splice(k,1);seguir=true;break}
+   if(!L){P.splice(k,1);seguir=true;break}
+  }
+ }
+ return P
+}
+function esquinas(P){
+ P=P.filter((p,k)=>!k||hypot(p[0]-P[k-1][0],p[1]-P[k-1][1])>.02)
+ const R=[P[0]]
+ for(let k=1;k<P.length-1;k++){
+  const [a,b]=P[k-1],[x,z,w]=P[k],[c,d]=P[k+1],l=hypot(x-a,z-b),L=hypot(c-x,d-z),u=(x-a)/l,v=(z-b)/l,U=(c-x)/L,V=(d-z)/L,co=u*U+v*V
+  if(co>.965){R.push(P[k]);continue}
+  const q=min(5.5,l*.45,L*.45)
+  for(const t of [0,.25,.5,.75,1]){const A=(1-t)**2,B=2*t*(1-t),C=t*t;R.push([A*(x-u*q)+B*x+C*(x+U*q),A*(z-v*q)+B*z+C*(z+V*q),t<.5?w:min(w,P[k+1][2]??w)])}
+ }
+ R.push(P.at(-1))
+ return R
+}
+// Puntos cada metro con ancho y desnivel (la rampa se sigue de a poco, como el jugador); luego se quitan los que
+// caen en línea recta.
+async function levantar(P){
+ const sl=medir(P),L=sl.at(-1),S=[]
+ let h=0
+ const pasos=[...new Set([...sl.map(s=>round(s*100)/100),...Array.from({length:ceil(L)},(_,k)=>k)])].sort((a,b)=>a-b)
+ let i=1
+ for(const s of pasos){
+  while(i<P.length-1&&sl[i]<s-1e-6)i++
+  const [a0,b0]=P[i-1],[a1,b1]=P[i],l=sl[i]-sl[i-1]||1,t=min(1,(s-sl[i-1])/l),x=a0+(a1-a0)*t,z=b0+(b1-b0)*t,a=atan2(a1-a0,b0-b1)
+  if(!(round(s)&15))await cargarPagina(x,z)
+  const hondo=offsetPaso(x,z,a,min(h,0)),alto=offsetPuente(x,z,a,max(h,0))
+  h=hondo<-.02?hondo:alto>.02?alto:0
+  if(![x,z,h].every(Number.isFinite))throw Error('Punto roto a los '+s+' m: '+[x,z,h,P[i-1],P[i]])
+  S.push([x,z,min(P[i-1][2]??3.6,P[i][2]??3.6),h])
+ }
+ const guarda=new Uint8Array(S.length);guarda[0]=guarda[S.length-1]=1
+ const partir=(a,b)=>{
+  if(b-a<2)return
+  const [x,z,w,y]=S[a],[X,Z,W,Y]=S[b],l=hypot(X-x,Z-z)||1e-9;let peor=0,q=-1
+  for(let k=a+1;k<b;k++){const p=S[k],t=((p[0]-x)*(X-x)+(p[1]-z)*(Z-z))/(l*l),e=max(hypot(p[0]-x-(X-x)*t,p[1]-z-(Z-z)*t)/.12,abs(p[2]-w-(W-w)*t)/.35,abs(p[3]-y-(Y-y)*t)/.09);if(e>peor){peor=e;q=k}}
+  if(!(peor<=1)){if(q<0)throw Error('Punto sin número')
+   guarda[q]=1;partir(a,q);partir(q,b)}
+ }
+ partir(0,S.length-1)
+ return S.filter((_,k)=>guarda[k])
+}
+// Calles que tocan o atraviesan la línea. Con semáforo de la red oficial cruzan carros con paso controlado; el
+// resto es bocacalle cerrada con valla. A otro nivel (puente o deprimido) no hay cruce: queda en `pasa`.
+const trazado=new Map()
+const marcar=P=>{for(let k=1;k<P.length;k++){const [x,z]=P[k-1],[X,Z]=P[k],l=hypot(X-x,Z-z),n=ceil(l/4)||1;for(let q=0;q<=n;q++){const a=x+(X-x)*q/n,b=z+(Z-z)*q/n,c=round(a/8)+'_'+round(b/8);if(!trazado.has(c))trazado.set(c,[]);trazado.get(c).push([a,b])}}}
+const cerrada=(x,z)=>{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)if(trazado.get((round(x/8)+i)+'_'+(round(z/8)+j))?.some(([a,b])=>hypot(a-x,b-z)<3.2))return true;return false}
+function cruces(P){
+ const sl=medir(P),H=[],pasa=[]
+ for(let k=1;k<P.length;k++){
+  const [x,z,w,y]=P[k-1],[X,Z,,Y]=P[k],u=X-x,v=Z-z,l=hypot(u,v);if(l<.05)continue
+  const vistos=new Set()
+  for(let q=0;q<=l;q+=20)for(const {e} of red.cerca(x+u*min(1,q/l),z+v*min(1,q/l),24)){
+   if(e.c<0||vistos.has(e.i))continue;vistos.add(e.i)
+   const A=red.nodos[e.a],B=red.nodos[e.b],U=(B.x-A.x)/e.L,V=(B.z-A.z)/e.L,seno=abs(u*V-v*U)/l
+   if(seno<.5)continue
+   // Intersección con el eje, alargando la calle hasta el borde de la calzada.
+   const den=u*V-v*U,t=((A.x-x)*V-(A.z-z)*U)/den,r=((A.x-x)*v-(A.z-z)*u)/den
+   if(t<-.001||t>1.001||r<-w-1||r>e.L+w+1)continue
+   const ix=x+u*t,iz=z+v*t,s=sl[k-1]+l*t,nivel=y+(Y-y)*t,otro=[offsetPuente(ix,iz,atan2(U,-V),NaN),pasoDeRuta(ix,iz,atan2(U,-V))].reduce((a,b)=>abs(b)>abs(a)?b:a)
+   // Hacia qué lado sale la calle (positivo, a la derecha) y si esa calle también es ciclovía a ambos lados del cruce.
+   const f=U*-v/l+V*u/l>0?1:-1,D=f>0?e.L-r:r,I=f>0?r:e.L-r,sale=(D>w+1.5?1:0)|(I>w+1.5?2:0)
+   const prueba=[r+14,r-14].map(q=>[A.x+U*q,A.z+V*q]).filter((_,k)=>k?r-14>-2:r+14<e.L+2)
+   if(prueba.length&&prueba.every(([a,b])=>cerrada(a,b)))continue
+   H.push({s,x:ix,z:iz,m:e.w/seno,n:e.n,c:e.c,sale,aparte:abs(nivel-otro)>2.2})
+  }
+ }
+ H.sort((a,b)=>a.s-b.s)
+ const G=[]
+ for(const h of H){
+  const g=G.at(-1)
+  if(g&&g.aparte===h.aparte&&(h.s-h.m<g.s1+3||h.n===g.n[0].n&&h.s-g.s1<26)){g.s0=min(g.s0,h.s-h.m);g.s1=max(g.s1,h.s+h.m);g.n.push(h)}
+  else G.push({s0:h.s-h.m,s1:h.s+h.m,n:[h],aparte:h.aparte})
+ }
+ const R=[]
+ for(const g of G){
+  if(g.aparte){pasa.push([max(0,g.s0-2),g.s1+2]);continue}
+  const s=(g.s0+g.s1)/2,[x,z]=enLinea(P,sl,s),jefe=[...g.n].filter(h=>!/^(Conector|Vía local|Vía de servicio)$/.test(h.n)).sort((a,b)=>b.c-a.c||b.m-a.m)[0]??g.n[0]
+  const lados=g.n.reduce((a,h)=>a|h.sale,0)
+  // Sin semáforo también hay paso de carros si la línea atraviesa una avenida que sigue abierta.
+  R.push({s,x,z,ancho:g.s1-g.s0,nombre:jefe.n,lados,principal:haySemaforo(x,z)||g.n.some(h=>h.c>=2)&&lados===3})
+ }
+ return {R,pasa}
+}
+
+const salida=[],informe=[]
+for(const t of oficiales){
+ const lineas=[]
+ let k=0
+ for(let [i,l] of t.lineas.entries()){
+  const clave=t.id+'.'+i
+  if(recortes[clave]===null)continue
+  for(const [de,a] of uniones)if(de===clave)l=null;else if(a===clave){const [T,I]=de.split('.');const extra=oficiales.find(o=>o.id===T).lineas[+I];l=[...extra,...l.slice(1)]}
+  if(!l)continue
+  const sl=medir(l),L=sl.at(-1),G=guias[clave]||[],F=(libres[clave]||[]).map(([a,b,w])=>[a,b??L,w])
+  const extra=(c,co,s)=>{let m=0;for(const [a,b,lado,nombre] of G)if(s>=a&&s<=(b??L)){if(c.e.s&&lado&&co*lado<.3)m+=60;if(nombre&&!nombre.test(c.e.n))m+=40}return m}
+  // Alternar trozos casados y trozos libres.
+  let P=[],desde=0
+  const trozo=(a,b)=>{const r=[enLinea(l,sl,a)];for(let q=0;q<l.length;q++)if(sl[q]>a+.01&&sl[q]<b-.01)r.push(l[q]);r.push(enLinea(l,sl,b));return r.map(p=>p.slice(0,2))}
+  const calle=(a,b)=>{if(b-a>1)P.push(...casar(red,trozo(a,b),{salto:saltos[clave],extra:(c,co,s)=>extra(c,co,s+a)}))}
+  for(const [a,b,w] of F){calle(desde,a);P.push(...w?trozo(a,b).map(([x,z])=>[x,z,w]):casar(red,trozo(a,b),{ciclo:true}));desde=b}
+  calle(desde,L)
+  P=sinRetrocesos(P)
+  const suelto=medir(P),Q=await levantar(esquinas(P))
+  marcar(Q);lineas.push({id:t.id+'abcdef'[k++],P:Q,clave,oficial:L,juego:suelto.at(-1)})
+ }
+ salida.push({...t,lineas})
+}
+for(const t of salida)for(const l of t.lineas){
+  const {clave,oficial:L,juego,P:Q}=l,{R,pasa}=cruces(Q);l.cruces=R;l.pasa=pasa
+  informe.push([clave,round(L),round(juego),Q.length,R.length,R.filter(c=>c.principal).length,pasa.length,round(max(...Q.map(p=>p[3]))*10)/10,round(min(...Q.map(p=>p[3]))*10)/10])
+}
+console.log('trazo oficial juego puntos cruces principales a_desnivel sube baja');for(const r of informe)console.log(r.join('  '))
+console.log('oficial',informe.reduce((s,r)=>s+r[1],0),'juego',informe.reduce((s,r)=>s+r[2],0))
+
+const D=n=>round(n*10),nombres=[...new Set(salida.flatMap(t=>t.lineas.flatMap(l=>l.cruces.map(c=>c.nombre))))]
+const empacar=l=>{
+ const p=[],w=[],y=[];let X=0,Z=0,W,Y=0
+ l.P.filter((q,k)=>!k||D(q[0])!==D(l.P[k-1][0])||D(q[1])!==D(l.P[k-1][1])).forEach(([x,z,a,h],k)=>{x=D(x);z=D(z);p.push(x-X,z-Z);X=x;Z=z;a=round(a*100);h=round(h*20);if(a!==W){w.push(k,a);W=a}if(h!==Y){y.push(k,h);Y=h}})
+ return [l.id,p,w,y,l.cruces.flatMap(c=>[D(c.s),D(c.ancho),nombres.indexOf(c.nombre)*8+c.lados*2+c.principal]),l.pasa.flat().map(D)]
+}
+const texto=salida.map(t=>' '+JSON.stringify([t.id,t.nombre,t.horario,t.lineas.map(empacar)])).join(',\n')
+const codigo=readFileSync(new URL('lectura.js',import.meta.url),'utf8')
+writeFileSync(new URL('../../dist/cicloviaRuta.js',import.meta.url),`// Generado por source/ciclovia/compilar.mjs. No editar: el código está en source/ciclovia/lectura.js.
+// Trazado: IDRD, «Ciclovía», datos abiertos de Bogotá, CC BY 4.0, llevado a las calzadas del juego.
+const nombres=${JSON.stringify(nombres)}
+// Tramo, nombre, horario y líneas: [id, puntos en dm por diferencias, semiancho en cm desde cada punto, desnivel en
+// pasos de 5 cm desde cada punto, cruces (s y ancho en dm, nombre y si es principal), pasos a otro nivel (dm)].
+const datos=[
+${texto}
+]
+${codigo}`)
