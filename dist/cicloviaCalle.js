@@ -17,8 +17,8 @@ export const TURNO={TRM01:[20,26,5],TRM02:[17,6,5],TRM03:[15,0,2],TRM04:[18,2,2]
  TRM09:[17,7,5],TRM10:[18,7,3],TRM11:[12,0,0],TRM12:[15,3,8],TRM13:[18,14,5],TRM14:[15,9,0],TRM15:[12,0,3],TRM16:[21,0,2]}
 // Metros entre conos, entre avisos, entre grupos de puestos; largo del pedazo que se arma de una vez.
 const CONO=9.3,AVISO=112,GRUPO=300,PEDAZO=48
-// Puntos fijos de RecreoVía junto a la ruta: x, z y rumbo hacia el que mira la tarima.
-export const RECREOVIA=[[1397.5,6002,-1.18],[76,490,PI/2]]
+// Puntos fijos de RecreoVía junto a la ruta: x, z, rumbo hacia el que mira la tarima y tramo.
+export const RECREOVIA=[[1397.5,6002,-1.18,'TRM08'],[76,490,PI/2,'TRM03']]
 const hash=(...n)=>{let h=0x9e3779b1;for(const v of n){h=Math.imul(h^(round(v*10)|0),0x85ebca6b);h^=h>>>13}h=Math.imul(h,0xc2b2ae35);return (h^h>>>16)>>>0}
 const texto=s=>{let h=0;for(let i=0;i<s.length;i++)h=Math.imul(h,31)+s.charCodeAt(i)|0;return h}
 
@@ -94,7 +94,8 @@ export function planear(l,s0,s1,altura,{telefono=false}={}){
  }
 for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,hash(clave,g.c.s,7))
  puestos()
- for(const [x,z,a] of RECREOVIA){
+ for(const [x,z,a,tramo] of RECREOVIA){
+  if(l.tramo?.id!==tramo)continue
   // Cada tarima es del pedazo de calle más cercano.
   punto(l,(s0+s1)/2,q);if(hypot(x-q.x,z-q.z)>90)continue
   let m=Infinity,donde=0;for(let s=max(0,s0-100);s<=min(n,s1+100);s+=8){punto(l,s,q);const d=hypot(x-q.x,z-q.z);if(d<m){m=d;donde=s}}
@@ -103,7 +104,7 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
   for(const [i,j,I,J,r] of [[-3,.2,-3,.21,.5],[3,.2,3,.21,.5],[-1.6,1.25,1.6,1.25,1.15]])solidos.push({x:x+C*i-S*j,z:z+S*i+C*j,X:x+C*I-S*J,Z:z+S*I+C*J,r})
   gente.push({quien:1,x:x-S*.9+C*.3,z:z+C*.9+S*.3,a,gesto:4,alza:.53})
  }
- for(const g of gente)solidos.push({x:g.x,z:g.z,r:.28})
+ for(const g of gente)solidos.push({x:g.x,z:g.z,r:g.r??.28})
  return {cosas,gente,cerradas,solidos}
 
  function capsula(x,z,a,l2,r){const X=cos(a)*l2,Z=sin(a)*l2;return {x:x-X,z:z-Z,X:x+X,Z:z+Z,r}}
@@ -177,7 +178,7 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
    if(w!==null){const f=X0+Nx*w+U*d*1.4,g=Z0+Nz*w+V*d*1.4;if(via(f,g)>.2){poner('valla'+(d>0?5:1),f,g,atan2(U*d,-V*d));solidos.push(capsula(f,g,mira,.62,.12))}}
    // Gente: el guardián en el eje, detrás del cono, con la paleta; servicio social y policía en las orillas.
    const suerte=(h>>>(d>0?3:9))%100,frente=atan2(U*d,-V*d),e=orilla(llega,.4),f=orilla(-llega,.35)
-   gente.push({quien:suerte%3,x:X0-U*d*.75,z:Z0-V*d*.75,a:frente,cruce:c,desnivel})
+   gente.push({quien:suerte%3,x:X0-U*d*.75,z:Z0-V*d*.75,a:frente,cruce:c,desnivel,r:.16})
    if(turno[1]&&e!==null&&suerte<30+turno[1]*4)gente.push({quien:3+suerte%2,x:X0+Nx*e-U*d*.5,z:Z0+Nz*e-V*d*.5,a:frente,cruce:c})
    if(d>0&&f!==null&&suerte<turno[2]*14)gente.push({quien:7,x:X0+Nx*f-U*d*.6,z:Z0+Nz*f-V*d*.6,a:mira+.5,gesto:1})
   }
