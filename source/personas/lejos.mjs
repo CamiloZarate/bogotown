@@ -66,6 +66,13 @@ export function simplificar(P,I,meta,importa=()=>1,sueltos=false){
   aristas.set(k,(aristas.get(k)||0)+1)
  }
  if(!sueltos)for(const [k,n] of aristas)if(n!==2){fijo[Math.floor(k/ng)]=1;fijo[k%ng]=1}
+ // Sueltos, pero con memoria: cada borde pesa como una pared parada sobre él, para que un zapato no se despegue de su media.
+ if(sueltos)for(let t=0;t<nt;t++)for(let i=0;i<3;i++){
+  const u=grupo[tri[t][i]],v=grupo[tri[t][(i+1)%3]];if(aristas.get(u<v?u*ng+v:v*ng+u)!==1)continue
+  const A=pos(u),B=pos(v),n=normal(...tri[t].map(x=>pos(grupo[x]))),e=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],p=[e[1]*n[2]-e[2]*n[1],e[2]*n[0]-e[0]*n[2],e[0]*n[1]-e[1]*n[0]],l=Math.hypot(...p);if(!l)continue
+  const [x,y,z]=p.map(k=>k/l),d=-(x*A[0]+y*A[1]+z*A[2]),w=(e[0]**2+e[1]**2+e[2]**2)*Math.max(importa(tri[t][i]),importa(tri[t][(i+1)%3])),q=[x*x,x*y,x*z,x*d,y*y,y*z,y*d,z*z,z*d,d*d]
+  for(const g of [u,v])for(let k=0;k<10;k++)Q[g*10+k]+=w*q[k]
+ }
  const muerto=new Uint8Array(ng),version=new Int32Array(ng)
  const vecinos=g=>{const s=new Set();for(const t of deGrupo[g])for(const v of tri[t]){const h=grupo[v];if(h!==g)s.add(h)}return s}
  // A qué copia de V va cada copia de U: la que comparte un triángulo con ella.

@@ -18,7 +18,7 @@ import {HUESOS,L,persona,pesoDe,islas,ajustar,pintar,tonoPiel,prendas,brillo} fr
 import {FIGURAS} from './ciclovia_figuras.mjs'
 const {abs,min,max,hypot,floor,ceil,round,sqrt,cos,sin}=Math
 const dist=new URL('../../dist/',import.meta.url),BALDOSA=512,COLUMNAS=4,FILAS=ceil(FIGURAS.length/COLUMNAS)
-const CERCA=2800,LEJOS=680,TIRA=6,tmp=mkdtempSync(join(tmpdir(),'ciclovia-'))
+const CERCA=2800,LEJOS=740,TIRA=6,tmp=mkdtempSync(join(tmpdir(),'ciclovia-'))
 const ESCALA=2.6,CENTRO=[1.3,.2,1.3]  // metros que cubren los 16 bits
 
 // Cambia los tacones del cuerpo por los zapatos de otra persona: sus islas de pie, colgadas del mismo tobillo. La foto queda doble,
