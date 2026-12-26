@@ -17,14 +17,15 @@ import {simplificar} from './personas/lejos.mjs'
 const {abs,floor,hypot,max,min,round,sin,cos,PI}=Math
 const dist=new URL('../dist/',import.meta.url)
 // Persona de la que sale cada quien y cómo queda vestida.
+// `ruedo`: hasta dónde baja la prenda de arriba, en metros sobre el piso.
 const GENTE=[
- {clave:'guardian1',de:'hombre07',ropa:'guardian',casco:1,morral:1},
- {clave:'guardian2',de:'hombre17',ropa:'guardian',casco:1,morral:1},
- {clave:'guardiana',de:'mujer04',ropa:'guardian',casco:1,morral:1},
- {clave:'servidor',de:'hombre20',ropa:'servidor',gorra:0x20242c},
- {clave:'servidora',de:'mujer08',ropa:'servidor',gorra:0x20242c},
- {clave:'vendedora',de:'enfermera01',ropa:'bata',gorra:0xeeeeea},
- {clave:'vendedor',de:'oficina06',ropa:'bata',gorra:0xeeeeea},
+ {clave:'guardian1',de:'hombre07',ruedo:.80,ropa:'guardian',casco:1,morral:1},
+ {clave:'guardian2',de:'hombre17',ruedo:.83,ropa:'guardian',casco:1,morral:1},
+ {clave:'guardiana',de:'mujer04',ruedo:.84,ropa:'guardian',casco:1,morral:1},
+ {clave:'servidor',de:'hombre20',ruedo:.845,ropa:'servidor',gorra:0x20242c},
+ {clave:'servidora',de:'mujer08',ruedo:.83,ropa:'servidor',gorra:0x20242c},
+ {clave:'vendedora',de:'enfermera01',ruedo:.685,ropa:'bata',gorra:0xeeeeea},
+ {clave:'vendedor',de:'oficina06',ruedo:.845,ropa:'bata',gorra:0xeeeeea},
  {clave:'policia',de:'policia01',ropa:null}
 ]
 const TRIANGULOS=2700,LEJOS=650,L=1024,BALDOSA=448,COLUMNAS=4,FRANJA=96,ANCHO=BALDOSA*COLUMNAS,ALTO=BALDOSA*2+FRANJA
@@ -51,13 +52,18 @@ const paso=(a,b,x)=>{const t=max(0,min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
 function vestir(q,at,indice,orden,esc){
  const entra=join(tmp,q.clave+'.webp'),sale=join(tmp,q.clave+'.rgba');writeFileSync(entra,foto(q.de))
  execFileSync('ffmpeg',['-v','error','-y','-i',entra,'-vf',`scale=${L}:${L},format=rgba`,'-f','rawvideo',sale])
- const d=readFileSync(sale),tela=new Uint8Array(L*L),zona=new Uint8Array(L*L),lugar=new Map(orden.map((j,h)=>[j,h]))
+ const d=readFileSync(sale),tela=new Uint8Array(L*L),zona=new Uint8Array(L*L),duena=new Int32Array(L*L).fill(-1),lugar=new Map(orden.map((j,h)=>[j,h]))
  const {hombro,cadera,rodilla,tobillo,codo,muneca,cuello}=esc
  const P=new Float32Array(L*L*3)
  const peso=(v,nombres)=>{let s=0;for(let c=0;c<4;c++)if(nombres.includes(HUESOS[lugar.get(at.skinIndex.getComponent(v,c))]))s+=at.skinWeight.getComponent(v,c);return s}
  // 1 cabeza y cuello · 2 mano · 3 tronco y brazo · 4 piernas · 5 pies
  const clase=v=>{const c=[peso(v,['Head','Neck']),peso(v,['Hand_L','Hand_R']),peso(v,['Spine','Chest','UpperArm_L','UpperArm_R','LowerArm_L','LowerArm_R']),peso(v,['Hips','UpperLeg_L','UpperLeg_R','LowerLeg_L','LowerLeg_R']),peso(v,['Foot_L','Foot_R'])];return c.indexOf(max(...c))+1}
  const clases=new Uint8Array(at.position.count);for(const v of new Set(indice))clases[v]=clase(v)
+ // Cuello y cara comparten isla en la foto aunque el tronco los mueva.
+ const isla=Int32Array.from({length:at.position.count},(_,i)=>i),jefe=i=>{while(isla[i]!==i)i=isla[i]=isla[isla[i]];return i}
+ for(let t=0;t<indice.length;t+=3){isla[jefe(indice[t])]=jefe(indice[t+1]);isla[jefe(indice[t+2])]=jefe(indice[t+1])}
+ const votos=new Map();for(const v of new Set(indice)){const r=jefe(v),e=votos.get(r)??[0,0];e[0]+=clases[v]===1;e[1]++;votos.set(r,e)}
+ for(const v of new Set(indice)){const [a,b]=votos.get(jefe(v));if(a>b*.5)clases[v]=1}
  // El pelo largo cuelga del pecho: toda pieza suelta que sube de los ojos y no llega a la cadera es de la cabeza.
  const padre=Int32Array.from({length:at.position.count},(_,i)=>i),raiz=i=>{while(padre[i]!==i)i=padre[i]=padre[padre[i]];return i},de=new Map()
  for(const v of new Set(indice)){const k=[0,1,2].map(e=>at.position.getComponent(v,e).toFixed(5)).join();if(de.has(k))padre[raiz(v)]=raiz(de.get(k));else de.set(k,v)}
@@ -73,10 +79,16 @@ function vestir(q,at,indice,orden,esc){
    for(let x=max(0,floor(min(a[0],b[0],c[0])));x<=min(L-1,Math.ceil(max(a[0],b[0],c[0])));x++){
     const w=lado(a,b,x,y),u=lado(b,c,x,y),s=lado(c,a,x,y),dentro=w>=-.02&&u>=-.02&&s>=-.02
     if(!dentro)continue
-    const i=y*L+x;tela[i]=1;zona[i]=z
+    const i=y*L+x;tela[i]=1;duena[i]=jefe(v[0])
     for(let e=0;e<3;e++)P[i*3+e]=at.position.getComponent(v[0],e)*u+at.position.getComponent(v[1],e)*s+at.position.getComponent(v[2],e)*w
+    // Entre la prenda de arriba y el pantalón manda la altura del ruedo: corte recto, sin dientes.
+    const brazo=abs(P[i*3])>hombro.x+.07
+    zona[i]=q.ruedo&&(z===3&&!brazo||z===4)?(P[i*3+1]>q.ruedo?3:4):z
    }
  }
+ // Una isla con recortes transparentes es pelo, cuelgue de donde cuelgue: no se pinta.
+ const huecos=new Map();for(let i=0;i<L*L;i++)if(tela[i]){const e=huecos.get(duena[i])??[0,0];e[0]+=d[i*4+3]<180;e[1]++;huecos.set(duena[i],e)}
+ for(let i=0;i<L*L;i++)if(tela[i]){const [a,b]=huecos.get(duena[i]);if(a>b*.06)zona[i]=1}
  // Tono medio de la piel (la cara) para no pintar cuello ni antebrazos desnudos cuando la prenda es de manga corta.
  const luz=i=>.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2]
  let S=[0,0,0],n=0
@@ -89,7 +101,7 @@ function vestir(q,at,indice,orden,esc){
   for(let i=0;i<L*L;i++)if(zona[i]>2){suma[cual(i)]+=luz(i);cuenta[cual(i)]++}
   const pinta=(i,c,fuerza=1)=>{const k=cual(i),m=max(6,suma[k]/max(1,cuenta[k])),r=max(.55,min(1.35,1+(luz(i)/m-1)*fuerza*min(1,m/70)));for(let e=0;e<3;e++)d[i*4+e]=min(255,c[e]*r)}
   const originales=Uint8Array.from({length:L*L},(_,i)=>zona[i]>=2&&zona[i]<=3&&esPiel(i)?1:0)
-  const ROJO=rgb(0xc9222b),NEGRO=rgb(0x1b1c20),GRIS=rgb(0x2b2d32),LIMA=rgb(0xc3e02c),PLATA=rgb(0xb9bdbd),AMARILLO=rgb(0xe9a91d)
+  const ROJO=rgb(0xc9222b),NEGRO=rgb(0x1b1c20),GRIS=rgb(0x3b3e45),LIMA=rgb(0xc3e02c),PLATA=rgb(0xb9bdbd),AMARILLO=rgb(0xe9a91d)
   for(let i=0;i<L*L;i++){
    const z=zona[i];if(z<3)continue
    const x=P[i*3],y=P[i*3+1],zz=P[i*3+2],ax=abs(x)
@@ -100,6 +112,7 @@ function vestir(q,at,indice,orden,esc){
     if(q.ropa==='guardian'){
      let c=ROJO
      if(esBrazo&&brazo>codo-.05+.05*zz/.06)c=NEGRO
+     else if(!esBrazo&&originales[i]&&y>hombro.y-.09)continue
      else if(!esBrazo&&ax>hombro.x*.86&&y<hombro.y-.13)c=y>cadera+.06?AMARILLO:NEGRO
      else if(!esBrazo&&y>cuello-.015)c=rgb(0x8f1820)
      // Cremallera y arnés reflectivo: dos tirantes y cinturón, plata al centro y lima al borde.
@@ -111,7 +124,7 @@ function vestir(q,at,indice,orden,esc){
     }else if(q.ropa==='servidor'){
      // La manga corta deja el antebrazo como está; si la prenda era de manga larga, queda un camibuso blanco.
      if(esBrazo&&originales[i])continue
-     if(!esBrazo&&originales[i]&&y>hombro.y-.02)continue
+     if(!esBrazo&&originales[i]&&y>hombro.y-.09)continue
      pinta(i,rgb(0xe9e9e6),.8)
     }else{
      if(originales[i]&&(esBrazo||y>hombro.y-.02))continue
@@ -134,7 +147,6 @@ function vestir(q,at,indice,orden,esc){
   for(const i of borde)for(const j of [i%L?i-1:-1,i%L<L-1?i+1:-1,i-L,i+L])if(j>=0&&j<L*L&&!tela[j]){tela[j]=1;d.copyWithin(j*4,i*4,i*4+3);d[j*4+3]=255;nuevo.push(j)}
   borde=nuevo
  }
- for(let i=0;i<L*L;i++)if(q.ropa)d[i*4+3]=d[i*4+3]
  writeFileSync(sale,d);return sale
 }
 
@@ -201,7 +213,7 @@ for(const [k,q] of GENTE.entries()){
    const a=(fila*POR_CUADRO+PALETA)*12
    if(g==='pare'||g==='siga'){
     const mano=new T.Vector3().setFromMatrixPosition(B('Hand_R').matrixWorld),brazo=new T.Vector3().setFromMatrixPosition(B('LowerArm_R').matrixWorld),u=mano.clone().sub(brazo).normalize()
-    mano.addScaledVector(u,.085)
+    mano.addScaledVector(u,.07)
     const y=V(D*.08,1,.1+o).normalize(),x=V(g==='pare'?1:-1,0,0).addScaledVector(y,-(g==='pare'?1:-1)*y.x).normalize(),z=x.clone().cross(y)
     m.makeBasis(x,y,z).setPosition(mano)
     const e=m.elements;for(let r=0;r<3;r++)for(let n=0;n<4;n++)huesos[a+r*4+n]=e[n*4+r]
@@ -209,6 +221,8 @@ for(const [k,q] of GENTE.entries()){
    fila++
   }
  }
+ // La mano derecha va cerrada sobre el mango (los demás gestos la llevan entrecerrada, que es lo natural).
+ const doblez=cuerpo.geometry.morphAttributes.position??[],cerrada=(p,i)=>{doblez.forEach((d,l)=>{const k=l===(reposo('Hand_R').x>0?0:1)&&q.ropa!=='bata'?1:.35;p.x+=d.getX(i)*k;p.y+=d.getY(i)*k;p.z+=d.getZ(i)*k});return p}
  // --- Malla reducida; en cara y manos se gasta más.
  const cara=orden[HUESOS.indexOf('Head')],manos=['Hand_L','Hand_R'].map(n=>orden[HUESOS.indexOf(n)])
  const importa=v=>{let r=1;for(let e=0;e<4;e++)if(at.skinWeight.getComponent(v,e)>.3){const j=at.skinIndex.getComponent(v,e);r=max(r,j===cara?8:manos.includes(j)?3:1)}return r}
@@ -234,7 +248,7 @@ for(const [k,q] of GENTE.entries()){
  for(const i of indice){
   if(!nuevo.has(i)){
    nuevo.set(i,nuevo.size)
-   const p=new T.Vector3().fromBufferAttribute(at.position,i);recoger(p)
+   const p=cerrada(new T.Vector3().fromBufferAttribute(at.position,i),i);recoger(p)
    const ws=[0,1,2,3].map(e=>round(at.skinWeight.getComponent(i,e)*255));ws[ws.indexOf(max(...ws))]+=255-ws[0]-ws[1]-ws[2]-ws[3]
    vertice(p,caras.get(i),[(k%COLUMNAS+at.uv.getX(i))*BALDOSA/ANCHO,(floor(k/COLUMNAS)+at.uv.getY(i))*BALDOSA/ALTO],[0,1,2,3].map(e=>ws[e]?lugar.get(at.skinIndex.getComponent(i,e)):0),ws)
   }
@@ -249,6 +263,12 @@ for(const [k,q] of GENTE.entries()){
   // Caja con las aristas de afuera recogidas (red): morral, radio.
   const P=(i,j,l)=>V(x+i*w/2*(l<0?1-red:1),y+j*hh/2*(l<0?1-red*.5:1),z+l*p/2),uv=uvColor(col)
   for(const [a,e,c,d] of [[[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]],[[1,-1,-1],[-1,-1,-1],[-1,1,-1],[1,1,-1]],[[1,-1,1],[1,-1,-1],[1,1,-1],[1,1,1]],[[-1,-1,-1],[-1,-1,1],[-1,1,1],[-1,1,-1]],[[-1,1,1],[1,1,1],[1,1,-1],[-1,1,-1]],[[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1]]])cuad(b,uv,P(...a),P(...e),P(...c),P(...d))
+ }
+ // Bulto de esquinas redondas (morral): esfera empujada hacia una caja.
+ const bulto=(b,x,y,z,rx,ry,rz,colorEn,N=16,M=12)=>{
+  const f=(j,i)=>{const e=-PI/2+j/M*PI,a=i/N*2*PI,s=v=>Math.sign(v)*abs(v)**.42,u=s(cos(e))*s(sin(a)),v=s(sin(e)),w=s(cos(e))*s(cos(a));return [u,v,w]}
+  const P=(j,i)=>{const [u,v,w]=f(j,i);return V(x+u*rx,y+v*ry,z+w*rz)},Nn=(j,i)=>{const e=-PI/2+j/M*PI,a=i/N*2*PI,[u,v,w]=f(j,i);return V((cos(e)*sin(a)+u*abs(u)**5*2)/rx,(sin(e)+v*abs(v)**5*2)/ry,(cos(e)*cos(a)+w*abs(w)**5*2)/rz).normalize()}
+  for(let j=0;j<M;j++)for(let i=0;i<N;i++){const c=f(j+.5,i+.5);cuad(b,uvColor(colorEn(...c)),P(j,i),P(j,i+1),P(j+1,i+1),P(j+1,i),[Nn(j,i),Nn(j,i+1),Nn(j+1,i+1),Nn(j+1,i)])}
  }
  // Cráneo con pelo: vértices de la cabeza por encima de las cejas, para que nada se salga.
  const alto=av.medidas.coronilla,ojos=av.medidas.ojos,craneo=[]
@@ -281,12 +301,12 @@ for(const [k,q] of GENTE.entries()){
  }
  if(q.gorra!==undefined){
   const d=domo(.008,z=>.16+.05*z,()=>q.gorra,18,6)
-  if(q.gorra!==0xeeeeea)visera(d,.075,.018,q.gorra)
+  if(q.gorra!==0xeeeeea)visera(d,.088,.022,q.gorra)
  }
  if(q.morral){
   // Morral rojo con banda reflectiva, detrás de los hombros, y el radio en el tirante.
   let atras=9;for(let i=0;i<at.position.count;i++){const y=at.position.getY(i);if(abs(at.position.getX(i))<.12&&y>esc.hombro.y-.3&&y<esc.hombro.y)atras=min(atras,at.position.getZ(i))}
-  const y=esc.hombro.y-.16;caja(pecho,0xb42025,0,y,atras-.055,.27,.4,.14,.16);caja(pecho,0xb9bdbd,0,y-.03,atras-.105,.2,.03,.05,.05);caja(pecho,0x17181b,0,y+.12,atras-.1,.2,.012,.05,.05)
+  const y=esc.hombro.y-.16;bulto(pecho,0,y,atras-.045,.125,.19,.075,(u,v,w)=>w>.05?0x17181b:abs(v+.2)<.09?0xb9bdbd:abs(v-.42)<.05||abs(u)>.93?0x17181b:0xb42025)
   let frente=-9;for(let i=0;i<at.position.count;i++){const v=at.position.getY(i);if(abs(at.position.getX(i)-.088)<.02&&abs(v-esc.hombro.y+.06)<.04)frente=max(frente,at.position.getZ(i))}
   caja(pecho,0x17181b,.088,esc.hombro.y-.06,frente+.014,.045,.075,.03)
  }
