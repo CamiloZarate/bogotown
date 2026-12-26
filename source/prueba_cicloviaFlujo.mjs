@@ -70,6 +70,27 @@ export function juzgar(r,n){
  assert.equal(r.choques,0,n+': se sobreponen');assert.equal(r.fuera,0,n+': se salen de la calzada');assert.equal(r.rojo,0,n+': cruzan con los carros pasando');assert.equal(r.raya,0,n+': esperan pasados de la raya')
  assert(r.salto<.02,n+': salto de posición '+r.salto);assert(r.acel<9.6,n+': salto de velocidad '+r.acel);assert(r.giro<3.4,n+': giro brusco '+r.giro);assert.equal(r.naceCerca,0,n+': aparece gente a la vista')
 }
+// Regla de la casa: los niños no aparecen donde hay carros ni balas.
+function ninos(lineas){
+ const crio=q=>q.clase==='biciNino'||q.clase==='biciSilla',P=[{x:0,z:0}],j={x:1.8,z:300,a:0},F=flujo({lineas,semilla:3,cupo:140}),cruce=regulados(lineas[0]).at(-1).c
+ let vistos=0,pasadas=0,cerca=1e9
+ for(let i=0;i<300;i++)F.avanzar(1/30,j)
+ // 198 pasadas de un carro: por la línea y por el cruce, en los dos sentidos.
+ for(let k=0;k<33;k++)for(const v of [8,22,30])for(const porCruce of [false,true]){
+  pasadas++;const s=k%2?1:-1,of=(k%11-5)*.6
+  for(let t=-150/v;t<150/v;t+=1/30){
+   P[0].x=porCruce?s*v*t:of;P[0].z=porCruce?cruce.z+of:300+s*v*t;F.avanzar(1/30,j,false,P)
+   for(const q of F.actores)if(q.vivo&&crio(q)){vistos++;cerca=min(cerca,hypot(q.x-P[0].x,q.z-P[0].z))}
+  }
+  for(let i=0;i<120;i++)F.avanzar(1/30,j,false,null)
+ }
+ assert.equal(pasadas,198);assert(cerca>=80,'un niño a '+cerca+' m de un carro')
+ // Cinco minutos sin peligros: ninguno dentro de un cruce con carros ni a menos de 10 m de su borde.
+ let borde=1e9,cuadros=0
+ for(let i=0;i<9000;i++){F.avanzar(1/30,j);for(const q of F.actores)if(q.vivo&&crio(q)){cuadros++;for(const l of lineas)for(const g of regulados(l))if(l.id==='a')borde=min(borde,hypot(max(0,abs(q.x)-3.6),max(0,600-g.hasta-q.z,q.z-600+g.desde)))}}
+ console.log(`niños: ${pasadas} pasadas, el más cercano a ${cerca.toFixed(0)} m (${vistos} vistos); el más cercano a un cruce, a ${borde.toFixed(1)} m (${cuadros} vistos)`)
+ assert(vistos>500&&cuadros>500,'no hay niños que medir');assert(borde>=10,'un niño a '+borde+' m de un cruce')
+}
 if(import.meta.url==='file://'+process.argv[1]){
  const quieto=(x,z,a=0)=>()=>({x,z,a}),seg=larga?3600:60
  for(const [n,j,cupo,s=seg] of [['avenida',quieto(1.5,300),140],['te y empalme',quieto(8,-120),140],['cruz',quieto(-245,-165),80],['codo',quieto(-190,350),80],['punta angosta',quieto(-405,-380),30]])juzgar(medir({lineas:REDCITA,seg:s,cupo,j}),n)
@@ -80,6 +101,7 @@ if(import.meta.url==='file://'+process.argv[1]){
  const F=flujo({lineas:REDCITA,semilla:2,cupo:140});let cerca=99
  for(let i=0;i<900;i++){const p={x:1.8,z:400-i*.08,a:0};F.avanzar(1/30,p,true);for(const q of F.actores)if(q.vivo)cerca=min(cerca,hypot(q.x-p.x,q.z-p.z))}
  assert(cerca>45,'hay gente a '+cerca+' m de un carro')
+ ninos(REDCITA)
  // Costo: con 140 personas, menos de 0,4 ms por cuadro en un Mac; aquí se deja holgura para máquinas ocupadas.
  const C=flujo({lineas:REDCITA,semilla:2,cupo:140}),p={x:1.8,z:300,a:0};for(let i=0;i<1500;i++)C.avanzar(1/60,p);const t0=performance.now();for(let i=0;i<1500;i++)C.avanzar(1/60,p)
  const ms=(performance.now()-t0)/1500;console.log('costo con',C.n,'personas:',ms.toFixed(3),'ms por cuadro');assert(ms<1.2,'muy caro: '+ms)
