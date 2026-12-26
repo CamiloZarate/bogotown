@@ -28,7 +28,7 @@ const GENTE=[
  {clave:'vendedor',de:'oficina06',ruedo:.845,ropa:'bata',gorra:0xeeeeea},
  {clave:'policia',de:'policia01',ropa:null}
 ]
-const TRIANGULOS=2700,LEJOS=650,L=1024,BALDOSA=448,COLUMNAS=4,FRANJA=96,ANCHO=BALDOSA*COLUMNAS,ALTO=BALDOSA*2+FRANJA
+const TRIANGULOS=2700,LEJOS=650,L=1024,BALDOSA=384,COLUMNAS=4,FRANJA=96,ANCHO=BALDOSA*COLUMNAS,ALTO=BALDOSA*2+FRANJA
 // Gestos: quieto, manos atrás, paleta de PARE en alto, paleta de SIGA y brazo que da paso, atender en el mostrador.
 const CUADROS=16,GESTOS=['quieto','atras','pare','siga','atiende'],FILAS=CUADROS*GESTOS.length,CICLO=2*PI/1.6
 const PALETA=HUESOS.length,POR_CUADRO=HUESOS.length+1

@@ -17,8 +17,8 @@ export const TURNO={TRM01:[20,26,5],TRM02:[17,6,5],TRM03:[15,0,2],TRM04:[18,2,2]
  TRM09:[17,7,5],TRM10:[18,7,3],TRM11:[12,0,0],TRM12:[15,3,8],TRM13:[18,14,5],TRM14:[15,9,0],TRM15:[12,0,3],TRM16:[21,0,2]}
 // Metros entre conos, entre avisos, entre grupos de puestos; largo del pedazo que se arma de una vez.
 const CONO=9.3,AVISO=112,GRUPO=300,PEDAZO=48
-// Puntos fijos de RecreoVía junto a la ruta: x, z y rumbo hacia el que mira la tarima.
-export const RECREOVIA=[[1397.5,6002,-1.18],[76,490,PI/2]]
+// Puntos fijos de RecreoVía junto a la ruta: x, z, rumbo hacia el que mira la tarima y tramo.
+export const RECREOVIA=[[1397.5,6002,-1.18,'TRM08'],[112,480,-PI/2,'TRM03']]
 const hash=(...n)=>{let h=0x9e3779b1;for(const v of n){h=Math.imul(h^(round(v*10)|0),0x85ebca6b);h^=h>>>13}h=Math.imul(h,0xc2b2ae35);return (h^h>>>16)>>>0}
 const texto=s=>{let h=0;for(let i=0;i<s.length;i++)h=Math.imul(h,31)+s.charCodeAt(i)|0;return h}
 
@@ -94,7 +94,8 @@ export function planear(l,s0,s1,altura,{telefono=false}={}){
  }
 for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,hash(clave,g.c.s,7))
  puestos()
- for(const [x,z,a] of RECREOVIA){
+ for(const [x,z,a,tramo] of RECREOVIA){
+  if(l.tramo?.id!==tramo)continue
   // Cada tarima es del pedazo de calle más cercano.
   punto(l,(s0+s1)/2,q);if(hypot(x-q.x,z-q.z)>90)continue
   let m=Infinity,donde=0;for(let s=max(0,s0-100);s<=min(n,s1+100);s+=8){punto(l,s,q);const d=hypot(x-q.x,z-q.z);if(d<m){m=d;donde=s}}
@@ -103,7 +104,7 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
   for(const [i,j,I,J,r] of [[-3,.2,-3,.21,.5],[3,.2,3,.21,.5],[-1.6,1.25,1.6,1.25,1.15]])solidos.push({x:x+C*i-S*j,z:z+S*i+C*j,X:x+C*I-S*J,Z:z+S*I+C*J,r})
   gente.push({quien:1,x:x-S*.9+C*.3,z:z+C*.9+S*.3,a,gesto:4,alza:.53})
  }
- for(const g of gente)solidos.push({x:g.x,z:g.z,r:.28})
+ for(const g of gente)solidos.push({x:g.x,z:g.z,r:g.r??.28})
  return {cosas,gente,cerradas,solidos}
 
  function capsula(x,z,a,l2,r){const X=cos(a)*l2,Z=sin(a)*l2;return {x:x-X,z:z-Z,X:x+X,Z:z+Z,r}}
@@ -177,7 +178,7 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
    if(w!==null){const f=X0+Nx*w+U*d*1.4,g=Z0+Nz*w+V*d*1.4;if(via(f,g)>.2){poner('valla'+(d>0?5:1),f,g,atan2(U*d,-V*d));solidos.push(capsula(f,g,mira,.62,.12))}}
    // Gente: el guardián en el eje, detrás del cono, con la paleta; servicio social y policía en las orillas.
    const suerte=(h>>>(d>0?3:9))%100,frente=atan2(U*d,-V*d),e=orilla(llega,.4),f=orilla(-llega,.35)
-   gente.push({quien:suerte%3,x:X0-U*d*.75,z:Z0-V*d*.75,a:frente,cruce:c,desnivel})
+   gente.push({quien:suerte%3,x:X0-U*d*.75,z:Z0-V*d*.75,a:frente,cruce:c,desnivel,r:.16})
    if(turno[1]&&e!==null&&suerte<30+turno[1]*4)gente.push({quien:3+suerte%2,x:X0+Nx*e-U*d*.5,z:Z0+Nz*e-V*d*.5,a:frente,cruce:c})
    if(d>0&&f!==null&&suerte<turno[2]*14)gente.push({quien:7,x:X0+Nx*f-U*d*.6,z:Z0+Nz*f-V*d*.6,a:mira+.5,gesto:1})
   }
@@ -360,8 +361,8 @@ function carpa(o,tela,cenefa,cerca,paredes=true){
 const azar=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
 function mostrador(o,rec,color,cerca){
  const w=.93,z=-.92,d=.52,y=.9
- o.cartel(rec,[[w,.05,z],[-w,.05,z],[-w,y,z],[w,y,z]])
- for(const l of [-1,1])o.paño(color,[l*w,.05,z],[l*w,.05,z+d],[l*w,y,z+d],[l*w,y,z])
+ o.cartel(rec,[[w,0,z],[-w,0,z],[-w,y,z],[w,y,z]])
+ for(const l of [-1,1])o.paño(color,[l*w,-.08,z],[l*w,-.08,z+d],[l*w,y,z+d],[l*w,y,z])
  o.caja(0xf0efe9,0,y+.012,z+d/2,2*w+.04,.03,d+.04)
 }
 function botellas(o,x,y,z,n,c,tapa,cerca){for(let i=0;i<n;i++){o.tubo(c,x+i*.085,y+.09,z,.031,.18,cerca?8:4);if(cerca){o.tubo(c,x+i*.085,y+.2,z,.03,.05,8,.013);o.tubo(tapa,x+i*.085,y+.232,z,.014,.02,6)}}}
@@ -402,9 +403,9 @@ function puesto(o,tipo,cerca){
 function recreovia(o,cerca){
  const R=.42,n=cerca?12:6,rojo=0xc4202a,p=[[-3,.3],[-3,2.9],[-2.55,3.55],[-1.9,3.8],[1.9,3.8],[2.55,3.55],[3,2.9],[3,.3]]
  for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i];o.barra(rojo,[a[0],a[1],.2],[b[0],b[1],.2],R,n);if(cerca&&i<p.length-1)o.bola(rojo,b[0],b[1],.2,R*.995,12,8)}
- for(const x of [-3,3])o.tubo(0x8f1820,x,.16,.2,R*1.12,.32,n)
+ for(const x of [-3,3])o.tubo(0x8f1820,x,0,.2,R*1.12,.64,n)
  const z=.2-R-.012;o.cartel(ARCO,[[2.1,3.44,z],[-2.1,3.44,z],[-2.1,4.02,z],[2.1,4.02,z]])
- o.caja(0x26282c,0,.25,1.25,4.9,.5,2.3);o.caja(0x3a3d42,0,.515,1.25,5,.03,2.4);o.caja(0x26282c,-1.6,.12,-.05,1,.24,.36)
+ o.caja(0x26282c,0,.1,1.25,4.9,.8,2.3);o.caja(0x3a3d42,0,.515,1.25,5,.03,2.4);o.caja(0x26282c,-1.6,0,-.05,1,.48,.36)
  o.paño(0xb01c26,[-2.5,.5,2.38],[2.5,.5,2.38],[2.5,3.3,2.38],[-2.5,3.3,2.38])
  for(const x of [-2.05,2.05]){o.caja(0x17181b,x,1.12,.5,.5,1.15,.45);if(cerca)for(const y of [.85,1.35])o.tubo(0x3c3f44,x,y,.27,.17,.02,14,.17,PI/2)}
 }
@@ -478,7 +479,7 @@ void main() {
  async function armarGente(){
   const q=await traer()
   if(!vivo)return
-  const imagen=await createImageBitmap(new Blob([q.lamina],{type:'image/webp'}),{premultiplyAlpha:'none',colorSpaceConversion:'none',...(telefono?{resizeWidth:896,resizeHeight:496,resizeQuality:'high'}:{})})
+  const imagen=await createImageBitmap(new Blob([q.lamina],{type:'image/webp'}),{premultiplyAlpha:'none',colorSpaceConversion:'none',...(telefono?{resizeWidth:768,resizeHeight:432,resizeQuality:'high'}:{})})
   if(!vivo){imagen.close();return}
   textura=new T.Texture(imagen);textura.flipY=false;textura.colorSpace=T.SRGBColorSpace;textura.anisotropy=telefono?1:4;textura.needsUpdate=true
   if(telefono)textura.onUpdate=()=>{const {width,height}=imagen;textura.onUpdate=null;textura.source.data={width,height};imagen.close()}
