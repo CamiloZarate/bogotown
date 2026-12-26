@@ -4,7 +4,8 @@
 // · Mezcla: IDRD, conteo por modos de la ciclovía del 27-ago-2026 (2,0 millones de trayectos): bicicleta 77,2 %, a pie 20 %, patines
 //   2,6 %, otros 0,3 %. El manual de conteo de la Universidad de los Andes (cicloviarecreativa.uniandes.edu.co, 16 puntos) da lo mismo:
 //   77, 19 y 4 %. Eso es quién PASA; quién SE VE en la calle es paso ÷ velocidad (el lento se queda más rato): 53 % bici, 38 % a pie,
-//   6 % trota, 3 % patina. Coincide con la encuesta de 2009 a mil usuarios (Torres y otros, AJPH 2013): 50, 36 y 9 %.
+//   6 % trota, 3 % patina; la encuesta de 2009 a mil usuarios (Torres y otros, AJPH 2013) da 50, 36 y 9 %. Se pintan dos tercios en bici,
+//   decisión de arte entre lo que pasa y lo que se ve.
 // · Patineta contra patines, 1 a 5: Triana y otros, PLOS ONE 2019 (niños en la ciclovía: 4,1 y 19,7 %).
 // · Velocidad en bici: Despacio.org 2025, video en la Séptima con 71: mediana 21,4 km/h, cuartiles 18,8 y 24, máxima 37,5; corriendo,
 //   mediana 9,8, cuartiles 9 y 11, máxima 13,2. En familia y paseo se va más despacio (el manual de los Andes usa 10 km/h).
@@ -34,25 +35,25 @@ const CLASES=Object.keys(FORMA)
 //  m: [clase, tipo de bici, atrás, a la derecha]; v: velocidad de crucero en m/s; u: puesto en el carril (0 centro, 1 orilla)
 const P=(nombre,peso,v0,v1,u0,u1,m)=>({nombre,peso,v0,v1,u0,u1,m})
 const PLANTILLAS=[
- P('urbana',20,4.1,6,.3,.62,[['bici',0,0,0]]),
- P('monte',12,4.3,6.7,.24,.55,[['bici',1,0,0]]),
- P('ruta',5,6.9,8.8,.12,.32,[['bici',2,0,0]]),
- P('silla',2,3.5,4.6,.45,.68,[['biciSilla',0,0,0]]),
- P('biciPareja',5,3.6,5,.3,.46,[['bici',0,0,0],['bici',1,.25,1.15]]),
- P('familia',4,2.7,3.5,.42,.55,[['bici',0,0,0],['biciNino',0,-1.1,1.05]]),
- P('familia2',2,2.6,3.3,.4,.52,[['bici',1,0,0],['biciNino',0,-1.9,.75],['biciNino',0,2.1,.7]]),
- P('familiaSilla',1.3,2.9,3.6,.4,.5,[['biciSilla',0,0,0],['bici',0,.9,1.15]]),
- P('peloton',.9,7.4,8.9,.14,.26,[['bici',2,0,0],['bici',2,2.15,.1],['bici',2,.5,.85],['bici',2,2.75,.95],['bici',2,4.35,.05]]),
- P('peloton2',.4,7,8.4,.14,.24,[['bici',2,0,0],['bici',2,2.1,.12],['bici',2,4.2,.02],['bici',2,.6,.85],['bici',2,2.8,.95],['bici',2,4.9,.88],['bici',2,6.4,.1]]),
- P('camina',11,1.12,1.6,.82,.97,[['camina',0,0,0]]),
- P('conversan',7,1.02,1.34,.72,.8,[['camina',0,0,0],['camina',0,.08,.68]]),
- P('perro',3.6,1.05,1.42,.68,.84,[['camina',0,0,0],['perro',0,-.35,.6]]),
- P('parejaPerro',1.1,1,1.28,.58,.68,[['camina',0,0,0],['camina',0,.1,.68],['perro',0,-.4,1.28]]),
- P('paseo3',1.2,.98,1.22,.64,.72,[['camina',0,0,0],['camina',0,.15,.7],['camina',0,1.15,.3]]),
- P('trota',6,2.2,2.8,.66,.86,[['trota',0,0,0]]),
- P('trotan2',1.4,2.2,2.65,.6,.7,[['trota',0,0,0],['trota',0,.1,.75]]),
- P('trotaPerro',.5,2.2,2.6,.62,.75,[['trota',0,0,0],['perro',0,-.3,.65]]),
- P('corre',2.4,2.9,3.65,.55,.78,[['corre',0,0,0]]),
+ P('urbana',28,4.1,6,.3,.62,[['bici',0,0,0]]),
+ P('monte',17,4.3,6.7,.24,.55,[['bici',1,0,0]]),
+ P('ruta',7,6.9,8.8,.12,.32,[['bici',2,0,0]]),
+ P('silla',2.6,3.5,4.6,.45,.68,[['biciSilla',0,0,0]]),
+ P('biciPareja',6,3.6,5,.3,.46,[['bici',0,0,0],['bici',1,.25,1.15]]),
+ P('familia',5,2.7,3.5,.42,.55,[['bici',0,0,0],['biciNino',0,-1.1,1.05]]),
+ P('familia2',2.4,2.6,3.3,.4,.52,[['bici',1,0,0],['biciNino',0,-1.9,.75],['biciNino',0,2.1,.7]]),
+ P('familiaSilla',1.6,2.9,3.6,.4,.5,[['biciSilla',0,0,0],['bici',0,.9,1.15]]),
+ P('peloton',1.1,7.4,8.9,.14,.26,[['bici',2,0,0],['bici',2,2.15,.1],['bici',2,.5,.85],['bici',2,2.75,.95],['bici',2,4.35,.05]]),
+ P('peloton2',.5,7,8.4,.14,.24,[['bici',2,0,0],['bici',2,2.1,.12],['bici',2,4.2,.02],['bici',2,.6,.85],['bici',2,2.8,.95],['bici',2,4.9,.88],['bici',2,6.4,.1]]),
+ P('camina',8,1.12,1.6,.82,.97,[['camina',0,0,0]]),
+ P('conversan',5,1.02,1.34,.72,.8,[['camina',0,0,0],['camina',0,.08,.68]]),
+ P('perro',2.8,1.05,1.42,.68,.84,[['camina',0,0,0],['perro',0,-.35,.6]]),
+ P('parejaPerro',.8,1,1.28,.58,.68,[['camina',0,0,0],['camina',0,.1,.68],['perro',0,-.4,1.28]]),
+ P('paseo3',.9,.98,1.22,.64,.72,[['camina',0,0,0],['camina',0,.15,.7],['camina',0,1.15,.3]]),
+ P('trota',5,2.2,2.8,.66,.86,[['trota',0,0,0]]),
+ P('trotan2',1.1,2.2,2.65,.6,.7,[['trota',0,0,0],['trota',0,.1,.75]]),
+ P('trotaPerro',.4,2.2,2.6,.62,.75,[['trota',0,0,0],['perro',0,-.3,.65]]),
+ P('corre',2,2.9,3.65,.55,.78,[['corre',0,0,0]]),
  P('patina',2.6,3.3,5.1,.32,.62,[['patina',0,0,0]]),
  P('patinan2',.6,3.1,4.2,.3,.42,[['patina',0,0,0],['patina',0,1.5,1.1]]),
  P('patineta',.8,2.9,4.2,.4,.66,[['patineta',0,0,0]])]
@@ -61,8 +62,9 @@ const Z=(gente,m)=>PLANTILLAS.map(p=>{let k=1;for(const t in m)if(p.nombre.start
 const corriente=Z(1,{}),deRuta=Z(1.1,{ruta:2.6,peloton:4,monte:1.3}),barrio=Z(.72,{familia:2,silla:1.6,perro:1.4,ruta:.35,peloton:.15,paseo3:1.6}),
  norte=Z(1.1,{trota:1.9,corre:2.2,perro:1.2,ruta:1.2}),parque=Z(.55,{trota:2.4,corre:3,familia:1.6,ruta:1.4,peloton:.4,patina:.2,patineta:.3})
 const ZONAS={1:Z(1.25,{ruta:2.6,peloton:4,monte:1.3}),2:norte,3:norte,4:barrio,5:corriente,6:deRuta,7:corriente,8:corriente,9:deRuta,10:deRuta,11:parque,12:barrio,13:deRuta,14:barrio,15:barrio,16:barrio}
-// Personas por kilómetro (los dos sentidos) según la hora, con todo el corredor lleno en 1.
-const HORAS=[[6.4,.1],[7,.26],[8,.62],[9,.9],[10,1],[11.3,1],[12,.8],[13,.42],[14,.16],[15,.05]],LLENO=235
+// Afluencia según la hora, con el corredor lleno en 1. LLENO: personas por kilómetro (los dos sentidos) en 6,4 m de calzada; el manual
+// de los Andes contó 176 en promedio de la red y aquí se pinta una mañana buena, una persona cada dos metros.
+const HORAS=[[6.4,.1],[7,.26],[8,.62],[9,.9],[10,1],[11.3,1],[12,.8],[13,.42],[14,.16],[15,.05]],LLENO=480
 export function afluencia(h){
  if(h<=HORAS[0][0])return HORAS[0][1]
  for(let i=1;i<HORAS.length;i++)if(h<HORAS[i][0]){const [a,p]=HORAS[i-1],[b,q]=HORAS[i];return p+(q-p)*(h-a)/(b-a)}
@@ -179,7 +181,7 @@ function nudos(vias){
 }
 
 export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=0}){
- const rnd=azar(semilla),R=radio||(cupo>=100?222:cupo>=60?190:135),entre=(a,b)=>a+(b-a)*rnd()
+ const rnd=azar(semilla),R=radio||(cupo>=100?192:cupo>=60?170:122),entre=(a,b)=>a+(b-a)*rnd()
  const nuevo=i=>({vivo:false,clase:'bici',variante:0,x:.1,z:.1,a:.1,v:.1,fase:.1,giro:.1,gesto:'',grupo:0,s:.1,linea:null,d:.1,
   // Aparte del contrato: `incl` inclinación en radianes (+ a la derecha), `rodado` metros de rueda, `bici` 0 urbana 1 monte 2 ruta,
   // `pedalea` si da biela, `quieto` segundos detenido, `pend` pendiente (+ sube), `lider` índice de quien guía el grupo,
@@ -190,6 +192,8 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   _h:0,_sal:-1,_nudo:null,_g:0,_q:.1,_gl:.1,_ge:null,_go:null,_gd:1,_gS:.1,_gU:.1,_gv:.1,x0:.1,z0:.1,x1:.1,z1:.1,x2:.1,z2:.1,x3:.1,z3:.1,
   _de:.1,_re:0,_rt:.1,_gt:.1,_pb:.1,_ac:.1,_ze:.1,_bl:.1,_pa:.1,_as:.1,_yo:.1,_can:.1,_u0:.1,_sP:.1,_br:null,_ry:.1})
  const A=Array.from({length:cupo},(_,i)=>nuevo(i)),C=PLANTILLAS.map(()=>0)
+ // La gente se reparte donde se ve: hasta R por delante de la cámara y hasta 0,58 R por detrás.
+ const alcance=(dx,dz,d)=>dx*jug.fx+dz*jug.fz<-.34*d?R*.58:R
  let vias=[],J=[],t=0,grupos=0,yaVentana=0,llegada=0,L=0,meta=0,nr=0
  const guardadas=new Map(),RV=[],RS=new Float32Array(600),RQ=new Float32Array(600),RG=new Int16Array(600)
  // Vecinos del que se está moviendo: adelante, a la derecha, velocidad en mi rumbo y lateral, tamaño e índice (−1 jugador, −2 objeto).
@@ -236,7 +240,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   nr=0;L=0;let g=0
   for(const v of vias){
    if(x<v.x0-R||x>v.x1+R||z<v.z0-R||z>v.z1+R)continue
-   for(let i=2;i<v.N-2;i+=4){const a=v.x[i]-x,b=v.z[i]-z,q=a*a+b*b;if(q<R*R){L+=4*v.H;g+=4*v.H*v.zona.at(-1);if(nr<600){RV[nr]=v;RS[nr]=i*v.H;RQ[nr]=sqrt(q);RG[nr++]=0}}}
+   for(let i=2;i<v.N-2;i+=4){const a=v.x[i]-x,b=v.z[i]-z,q=a*a+b*b;if(q<R*R&&q<alcance(a,b,sqrt(q))**2){L+=4*v.H;g+=4*v.H*v.zona.at(-1)*min(1.1,v.W[i]/3.2);if(nr<600){RV[nr]=v;RS[nr]=i*v.H;RQ[nr]=sqrt(q);RG[nr++]=0}}}
   }
   meta=min(cupo,round(g*LLENO/1000*afluencia(F.hora)))
  }
@@ -246,7 +250,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   let intentos=golpe?48:3
   while(vivos<meta&&intentos-->0&&nr){
    let k=rnd()*nr|0,ok=false
-   for(let j=0;j<6&&!ok;j++){k=rnd()*nr|0;const d=RQ[k];if(golpe)ok=d>16;else{const v=RV[k],i=round(RS[k]/v.H),de=(v.x[i]-jug.x)*jug.fx+(v.z[i]-jug.z)*jug.fz;ok=d>R*.86||(d>85&&de<-.35*d)}}
+   for(let j=0;j<6&&!ok;j++){k=rnd()*nr|0;const d=RQ[k];if(golpe)ok=d>16;else{const v=RV[k],i=round(RS[k]/v.H),m=alcance(v.x[i]-jug.x,v.z[i]-jug.z,d);ok=d>m*(m<R?.74:.87)}}
    if(!ok)continue
    const v=RV[k],s=RS[k]+entre(0,6),zona=v.zona
    // La clase que más falta en esta zona.
@@ -633,7 +637,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // Se van donde ya no se ven: pasado el borde, y el grupo completo.
   for(let i=0;i<F.n;i++){const q=A[i];if(!q.vivo||q.lider!==i)continue
    const d=hypot(q.x-jug.x,q.z-jug.z),espalda=(q.x-jug.x)*jug.fx+(q.z-jug.z)*jug.fz<-.3*d
-   if(d>R*1.06||q._bl>25&&d>70&&espalda||jug.peligro>0&&d>45&&espalda){if(q._bl>25)cuenta.atascos++;for(let k=i;k<F.n;k++)if(A[k].lider===i)A[k].vivo=false}}
+   if(d>alcance(q.x-jug.x,q.z-jug.z,d)*1.07||q._bl>25&&d>70&&espalda||jug.peligro>0&&d>45&&espalda){if(q._bl>25)cuenta.atascos++;for(let k=i;k<F.n;k++)if(A[k].lider===i)A[k].vivo=false}}
   contar()
  }
  function contar(){let n=0;for(let i=0;i<cupo;i++)if(A[i].vivo)n=i+1;F.n=n}
