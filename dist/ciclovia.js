@@ -35,7 +35,7 @@ export function crearCiclovia({T,scene,camera,altura,telefono,circuitos=null,alC
   alCambiar?.(false)
  }
  function revisar(){
-  ultimo=estado(new Date(),modo)
+  ultimo=estado(new Date(),modo==='no'?'apagada':modo,[6.5,14])
   // Cada tramo trae su horario: la Calle 26 abre media hora antes que las demás.
   piezas?.ruta.activar(modo==='siempre'?null:ultimo.hora)
   if(ultimo.abierta===abierta)return
