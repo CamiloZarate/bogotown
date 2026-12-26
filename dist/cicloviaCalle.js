@@ -107,6 +107,7 @@ export function planear(l,s0,s1,altura,{telefono=false}={}){
  }
 for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,hash(clave,g.c.s,7))
  puestos()
+ for(const g of gente)solidos.push({x:g.x,z:g.z,r:.28})
  return {cosas,gente,cerradas,solidos}
 
  function capsula(x,z,a,l2,r){const X=cos(a)*l2,Z=sin(a)*l2;return {x:x-X,z:z-Z,X:x+X,Z:z+Z,r}}
@@ -178,8 +179,8 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
    if(semi>=3.4){const f=X0+Nx*(w-.55*Math.sign(w)),g=Z0+Nz*(w-.55*Math.sign(w));poner('valla'+(d>0?5:1),f+U*d*1.4,g+V*d*1.4,atan2(U*d,-V*d),{desnivel});solidos.push(capsula(f+U*d*1.4,g+V*d*1.4,mira,.62,.12))}
    // Gente: el guardián en el eje con la paleta; servicio social al otro costado; policía donde los hay.
    const suerte=(h>>>(d>0?3:9))%100
-   gente.push({quien:suerte%3,x:X0+Nx*.75*llega-U*d*.9,z:Z0+Nz*.75*llega-V*d*.9,a:atan2(U*d,-V*d),cruce:c,desnivel})
-   if(turno[1]&&suerte<30+turno[1]*4)gente.push({quien:3+suerte%2,x:X0+Nx*(o-.75*llega)-U*d*.7,z:Z0+Nz*(o-.75*llega)-V*d*.7,a:atan2(U*d,-V*d),cruce:c,desnivel})
+   gente.push({quien:suerte%3,x:X0+Nx*.12*llega-U*d*.75,z:Z0+Nz*.12*llega-V*d*.75,a:atan2(U*d,-V*d),cruce:c,desnivel})
+   if(turno[1]&&abs(o)>2.1&&suerte<30+turno[1]*4)gente.push({quien:3+suerte%2,x:X0+Nx*(o-.15*llega)-U*d*.7,z:Z0+Nz*(o-.15*llega)-V*d*.7,a:atan2(U*d,-V*d),cruce:c,desnivel})
    if(d>0&&suerte<turno[2]*14)gente.push({quien:7,x:X0+Nx*(w-.5*Math.sign(w))-U*d*.4,z:Z0+Nz*(w-.5*Math.sign(w))-V*d*.4,a:mira+.5,gesto:1,desnivel})
   }
  }
@@ -277,7 +278,7 @@ function lamina(T,telefono){
  {const [x,y,w,h]=FALDON2;k.fillStyle='#f1f0ea';k.fillRect(x,y,w,h);k.fillStyle='#e8762c';for(const [a,b,r] of [[42,64,24],[66,84,18]]){k.beginPath();k.arc(x+a,y+b,r,0,7);k.fill()}k.fillStyle='#f7b45a';k.beginPath();k.arc(x+42,y+64,17,0,7);k.fill();k.strokeStyle='#e8762c';k.lineWidth=2;for(let i=0;i<4;i++){const a=i*PI/4;k.beginPath();k.moveTo(x+42-17*cos(a),y+64-17*sin(a));k.lineTo(x+42+17*cos(a),y+64+17*sin(a));k.stroke()}letra('JUGO DE NARANJA',x+164,y+52,16,'#c4501a',{negrita:true},1,.95);letra('SALPICÓN · FRUTA',x+164,y+80,15,'#2f7a3a',{negrita:true},1,.95);letra('MANDARINA',x+164,y+104,13,'#c4501a',{negrita:true},1)}
  {const [x,y,w,h]=CENEFA2;k.fillStyle='#b8242c';k.fillRect(x,y,w,h);letra('TALLER · DESPINCHE',x+w/2,y+26,17,'#fff',{negrita:true},1)}
  {const [x,y,w,h]=CENEFA3;k.fillStyle='#f1f0ea';k.fillRect(x,y,w,h);letra('FRUTA Y JUGOS',x+w/2,y+26,17,'#2f7a3a',{negrita:true},1)}
- {const [x,y,w,h]=CINTA;k.fillStyle='#f6cc1f';k.fillRect(x,y,w,h);k.fillStyle='#e0892a';for(let i=0;i<8;i++){const a=x+8+i*64;k.fillRect(a,y+4,20,2);k.fillRect(a,y+8,14,2);k.beginPath();k.arc(a+36,y+7,4,0,7);k.fill()}}
+ {const [x,y,w,h]=CINTA;k.fillStyle='#ffd91c';k.fillRect(x,y,w,h);k.fillStyle='#efa92a';for(let i=0;i<8;i++){const a=x+8+i*64;k.fillRect(a,y+4,20,2);k.fillRect(a,y+8,14,2);k.beginPath();k.arc(a+36,y+7,4,0,7);k.fill()}}
  const m=new T.CanvasTexture(c);m.colorSpace=T.SRGBColorSpace;m.anisotropy=telefono?2:8;m.flipY=false
  if(telefono)m.onUpdate=()=>{m.onUpdate=null;c.width=c.height=0;m.source.data={width:LA/2,height:LB/2}}
  return m
@@ -604,6 +605,8 @@ void main() {
   raiz,solidos,cerradas,
   get listo(){return !!muebles&&!cola.length},get gente(){return !!grupo},
   get cuenta(){let n=0,g=0;for(const b of bloques.values())if(b.plan){n+=b.ids.length;g+=b.plan.gente.length}return {bloques:bloques.size,piezas:n,gente:g,plazas:plazas.filter(q=>q.g).length,cola:cola.length}},
+  // Para las pruebas: todo lo puesto en la calle.
+  get cosas(){return [...bloques.values()].flatMap(b=>b.plan?.cosas??[])},
   // El ciclo de los cruces puede llegar después (cicloviaFlujo.js).
   set paso(f){if(f)paso=f},
   mostrar(l,p){lineas=l??[];if(p){px=p.x;pz=p.z}repasar()},
