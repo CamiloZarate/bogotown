@@ -219,7 +219,7 @@ export function* planeo(l,s0,s1,otras=[]){
    for(const y of [.46,.84])poner('cinta',X0+Nx*.1*llega,Z0+Nz*.1*llega,0,{X:X0+Nx*(o-.1*llega),Z:Z0+Nz*(o-.1*llega),y,cruce:c,desnivel})
    // Del lado contrario salen; ahí va la valla que recuerda el horario, sobre el andén.
    const w=orilla(-llega,.8)
-   if(w!==null){const f=X0+Nx*w+U*d*1.4,g=Z0+Nz*w+V*d*1.4;if(via(f,g)>.2){poner('valla'+(d>0?5:1),f,g,atan2(U*d,-V*d));solidos.push(capsula(f,g,mira,.62,.12))}}
+   if(w!==null){const f=X0+Nx*w+U*d*1.4,g=Z0+Nz*w+V*d*1.4;if(via(f,g)>.2){poner('valla'+(d>0?[5,1][h>>>4&1]:[1,2,0][(h>>>6)%3]),f,g,atan2(U*d,-V*d));solidos.push(capsula(f,g,mira,.62,.12))}}
    // Gente: el guardián en el eje, detrás del cono, con la paleta; servicio social y policía en las orillas.
    const suerte=(h>>>(d>0?3:9))%100,frente=atan2(U*d,-V*d),e=orilla(llega,.4),f=orilla(-llega,.35)
    gente.push({quien:suerte%3,x:X0-U*d*.75,z:Z0-V*d*.75,a:frente,cruce:c,desnivel,r:.16})
