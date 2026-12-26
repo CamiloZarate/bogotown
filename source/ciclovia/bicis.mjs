@@ -5,7 +5,7 @@ const {PI,cos,sin,sqrt,hypot,abs,min}=Math,rad=PI/180
 export const FIJO=0,TRAS=1,DEL=2,BIELA=3,PEDD=4,PEDI=5
 const NEGRO=0x17181a,GOMA=0x141415,PLASTICO=0x222326,ACERO=0xaeb2b6,CROMO=0xd4d7da,ALU=0x8e9296,BLANCO=0xffffff
 export const medidas={
- ruta:{R:.336,goma:.0135,aro:'alto',radios:[20,24],batalla:.986,vaina:.41,caja:.268,angS:73.5,sillin:.702,angD:73,avance:.045,corona:.375,pipa:.145,tuboS:.505,
+ ruta:{R:.336,goma:.0135,aro:'alto',radios:[20,24],batalla:.986,vaina:.41,caja:.268,angS:73.5,sillin:.69,angD:73,avance:.045,corona:.375,pipa:.145,tuboS:.505,
   baja:.021,alta:.016,biela:.1725,pedal:.125,plato:.1,pinones:[.05,.02],anchoS:.07,largoS:.27,estatura:1.72,tronco:42},
  urbana:{R:.345,goma:.0195,aro:'caja',radios:[28,28],batalla:1.06,vaina:.445,caja:.285,angS:71,sillin:.672,angD:70,avance:.055,corona:.4,pipa:.15,tuboS:.5,
   baja:.0165,alta:.0145,biela:.17,pedal:.13,plato:.088,pinones:[.036,.036],anchoS:.098,largoS:.255,estatura:1.7,tronco:12},
@@ -13,7 +13,7 @@ export const medidas={
   baja:.025,alta:.0195,biela:.1725,pedal:.135,plato:.066,pinones:[.092,.022],anchoS:.071,largoS:.275,estatura:1.74,tronco:28},
  nino:{R:.253,goma:.0245,aro:'caja',radios:[20,20],batalla:.8,vaina:.335,caja:.24,angS:71,sillin:.45,angD:70,avance:.036,corona:.3,pipa:.09,tuboS:.27,
   baja:.0175,alta:.015,biela:.127,pedal:.115,plato:.066,pinones:[.034,.034],anchoS:.076,largoS:.225,estatura:1.28,tronco:15},
- nina:{R:.197,goma:.0215,aro:'caja',radios:[16,16],batalla:.66,vaina:.27,caja:.197,angS:69,sillin:.33,angD:69,avance:.03,corona:.235,pipa:.085,tuboS:.2,
+ nina:{R:.197,goma:.0215,aro:'caja',radios:[16,16],batalla:.66,vaina:.27,caja:.197,angS:69,sillin:.345,angD:69,avance:.03,corona:.235,pipa:.085,tuboS:.2,
   baja:.0165,alta:.0145,biela:.089,pedal:.1,plato:.05,pinones:[.03,.03],anchoS:.074,largoS:.2,estatura:1.05,tronco:8}
 }
 // Puntos del cuadro que usan las piezas y las anclas.
@@ -365,17 +365,18 @@ export function botella(t,o,u,libre){
 // Nivel lejano: la silueta con los mismos colores y las mismas partes móviles.
 export function lejana(k,an){
  const t=new Taller(),{m,B,eT,eD,s,d}=puntos(k),R=m.R,g=m.goma,chica=R<.3,o={tapas:[0,0],quiebre:180}
- const aro=k==='ruta'||k==='mtb'?0x2a2b2e:0xc9ccd0
+ const aro=k==='ruta'||k==='mtb'?0x2a2b2e:0xc9ccd0,llanta={ruta:[0x3b3d42,.2],mtb:[0x232426,.35],urbana:[0xc4ab82,.05],nino:[0x8b8d90,.05],nina:[0x8b8d90,.05]}[k]
  for(const [c,p] of [[eT,TRAS],[eD,DEL]]){
   t.parte=p;t.desde=c
-  // La goma en dos caras inclinadas y el aro más claro por dentro.
-  t.tinta(GOMA,.9).torno([[R-g*2,-g],[R,0],[R-g*2,g]],12,o)
-  t.tinta(aro,.4,.4);for(const a of [.4,1.45,2.5]){const q=(l,e)=>[0,l*cos(a)*(R-g*2)-sin(a)*e,l*sin(a)*(R-g*2)+cos(a)*e];t.piel([[q(1,.003),q(1,-.003)],[q(-1,.003),q(-1,-.003)]],{cerrado:false,doble:true})}
+  // La goma y el aro en dos caras inclinadas, del color del aro al negro, y una por dentro para ver el lado de allá.
+  const gris=p=>hypot(p[1],p[2])>R-g*1.2?llanta[1]:1,ri=R-g*(k==='ruta'||k==='mtb'?2.4:3)
+  t.tinta(llanta[0],.7).torno([[ri,-g],[R-g*.1,-g*.35]],10,{...o,matiz:gris}).torno([[R-g*.1,g*.35],[ri,g]],10,{...o,matiz:gris}).torno([[ri,g],[ri,-g]],10,o).tinta(GOMA,.9).torno([[R-g*.1,-g*.35],[R-g*.1,g*.35]],10,o)
+  t.tinta(aro,.4,.4);for(const a of [.4,1.97]){const q=(l,e)=>[0,l*cos(a)*(R-g*2)-sin(a)*e,l*sin(a)*(R-g*2)+cos(a)*e];t.piel([[q(1,.003),q(1,-.003)],[q(-1,.003),q(-1,-.003)]],{cerrado:false,doble:true})}
  }
  t.parte=BIELA;t.desde=B
  t.tinta(0x3a3c40,.4,.6).torno([[m.plato,.05],[0,.055]],6,o)
  for(const l of [1,-1])t.tinta(k==='ruta'||k==='mtb'?0x1c1d20:0xa9adb1,.35,.6).tubo([[l*.05,0,0],[l*(m.pedal-.05),l*m.biela,0]],.009,3,o)
- for(const l of [1,-1]){t.parte=l>0?PEDD:PEDI;t.desde=suma(B,[l*m.pedal,l*m.biela,0]);t.tinta(0x1d1e21,.6).tubo([[-.045,0,0],[.045,0,0]],[[.008,.036],[.008,.036]],4,{...o,tapas:[1,1]})}
+ for(const l of [1,-1]){t.parte=l>0?PEDD:PEDI;t.desde=suma(B,[l*m.pedal,l*m.biela,0]);t.tinta(0x1d1e21,.6).tubo([[-.045,0,0],[.045,0,0]],[[.008,.036],[.008,.036]],4,o)}
  t.parte=FIJO;t.desde=[0,0,0]
  const P=()=>t.tinta(BLANCO,.32,.05,1),p0=d(m.corona+.012),p1=d(m.corona+.012+m.pipa),T=k==='nina'?s(.12):s(m.tuboS-.016),D0=suma(p0,[0,.02,.01]),T0=suma(p1,[0,-.02,-.008])
  P().tubo([D0,B],m.baja*1.15,3,o).tubo([T0,T],m.alta*1.1,3,o).tubo([B,s(m.tuboS)],m.alta*1.1,3,o).tubo([p0,p1],m.alta*1.6,3,o)
