@@ -440,14 +440,18 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   return true
  }
  // Ni se entra a un cruce si al otro lado no hay dónde quedar: nadie espera en la mitad.
- function salidaLlena(q,h){
-  // El último de la fila que hay al otro lado, y cuántos van a llegar a ella antes que yo.
-  const S=q._e>0?h.b:h.a,yo=(q._s-S)*q._e;let fila=99,antes=0
-  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._e!==q._e||o._g===2||o.v>.7||o._pa===2||abs(o._u-q._u)>q._r+o._r+.2)continue
-   const d=(o._s-S)*q._e-o._hl;if(d>-4&&d<fila)fila=d}
+ function salidaLlena(q,h,b){
+  // El último de la fila que hay al otro lado (en mi vía o en la que voy a tomar), y cuántos van a llegar a ella antes que yo.
+  let v=q._v,e=q._e,S=e>0?h.b:h.a,fila=99,antes=0;const otra=b!==null
+  if(otra){v=b.v;e=b.dir;S=b.s;for(let k=0;k<v.hitos.length;k++)if(v.hitos[k].n===h.n)S=e>0?v.hitos[k].b:v.hitos[k].a}
+  const yo=otra?-99:(q._s-S)*e
+  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==v||o._e!==e||o._g===2||o.v>.7||o._pa===2||abs(o._u-q._u)>q._r+o._r+.2)continue
+   const d=(o._s-S)*e-o._hl;if(d>-(otra?14:4)&&d<fila)fila=d}
   if(fila>26)return false
-  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._e!==q._e||o._g===2||o.v<=.7||abs(o._u-q._u)>q._r+o._r+.2)continue
-   const d=(o._s-S)*q._e;if(d>yo&&d<fila)antes+=2*o._hl+.6}
+  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q)continue
+   if(o._g>0){if(otra&&o._ge===v&&o._gd===e)antes+=2*o._hl+.6;continue}
+   if(o._v!==v||o._e!==e||o.v<=.7||abs(o._u-q._u)>q._r+o._r+.2)continue
+   const d=(o._s-S)*e;if(d>yo&&d<fila)antes+=2*o._hl+.6}
   return fila-antes<2*q._hl+.6
  }
  function escoger(q,n){
@@ -513,11 +517,11 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
        // El que gira en una unión sale de la raya cuando ve libre todo el camino. Si se cansa de esperar, sigue derecho.
        if(pasa&&raya<1.2+q.v*.5){
         const sP=e>0?max(q._s,h.na-q._hl-.35):min(q._s,h.nb+q._hl+.35)
-        curva(q,b,sP);if(!enFila(q)||!despejado(q,h.n,izq,sin(b.a-q.a)))pasa=false;else if(raya<.15){q._g=1;q._sP=sP;q._go=v;q._br=b;q._sal=-1}
+        curva(q,b,sP);if(!enFila(q)||q._can<20&&salidaLlena(q,h,b)||!despejado(q,h.n,izq,sin(b.a-q.a)))pasa=false;else if(raya<.15){q._g=1;q._sP=sP;q._go=v;q._br=b;q._sal=-1}
        }
        if(!pasa&&q.v<.1&&raya<1.5&&(q._can+=dt)>26){q._can=0;for(let k=0;k<h.n.brazos.length;k++)if(h.n.brazos[k].v===v&&h.n.brazos[k].dir===e)q._sal=k}
        if(!pasa)tope=raya
-      }else{if(pasa&&q._yo===0&&raya<1.5+q.v*.6&&frena<3.2&&(h.cs.length||une)&&salidaLlena(q,h))pasa=false
+      }else{if(pasa&&q._yo===0&&raya<1.5+q.v*.6&&frena<3.2&&(h.cs.length||une)&&salidaLlena(q,h,b&&!sigue?b:null))pasa=false
        if(pasa&&une&&raya<1+q.v*q.v/3&&frena<3.4&&q._can<20&&!viaLibre(q,tx,tz,largo+raya)){pasa=false;if(q.v<.1)q._can+=dt}if(!pasa&&(frena<3.2||(queda<0||corre<0)&&frena<5.2))tope=raya}
       q._yo=pasa&&raya<1?1:0
      }
