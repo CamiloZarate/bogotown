@@ -401,9 +401,9 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
  function cupe(color){
   const fuente=cars.find(q=>q.sport&&q.silueta);if(!fuente)return null
   const obj=fuente.obj.clone(),pintura=fuente.pintura?.clone();pintura?.color.setHex(color)
-  obj.traverse(q=>{q.matrixAutoUpdate=true;q.visible=q.name!=='cupé';if(q.isMesh&&pintura&&q.material===fuente.pintura)q.material=pintura})
+  obj.traverse(q=>{q.matrixAutoUpdate=q.matrixWorldAutoUpdate=true;q.visible=q.name!=='cupé';if(q.isMesh&&pintura&&q.material===fuente.pintura)q.material=pintura})
   obj.visible=true;obj.matrixAutoUpdate=true;scene.add(obj)
-  return {obj,mover(x,z,a,n){obj.position.set(x,altura(x,z)+n+.187,z);obj.rotation.set(0,-a,0,'YXZ')},soltar(){scene.remove(obj);pintura?.dispose()}}
+  return {obj,mover(x,z,a,n){obj.position.set(x,altura(x,z)+n+.187,z);obj.rotation.set(0,-a,0,'YXZ');obj.matrixWorldNeedsUpdate=true},soltar(){scene.remove(obj);pintura?.dispose()}}
  }
  function montar(ve){
   const [clase,a,b,placa,taxi]=ve.split('/')
