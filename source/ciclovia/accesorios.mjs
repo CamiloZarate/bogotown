@@ -33,7 +33,7 @@ function casco({A,H,F,N,e,ranuras,tramos,hondo,borde,bajar,filas,dos=[],visera,c
  t.tinta(0x1b1c1e,.7).piel((M?[o,i2]:[o,i1,i2]).map(r=>r.slice().reverse()),{quiebre:50})
  if(visera){t.tinta(0x18191b,.5);const y=.006,z=-F+.004;t.piel([[-.062,.03],[-.04,.012],[0,.005],[.04,.012],[.062,.03]].map(([x,a])=>[[x,y+.014,z+a],[x*1.02,y+.002,z+a-.042+abs(x)*.25],[x,y+.007,z+a]]),{quiebre:40})}
  if(correas){
-  const w=A-.012,m=[w-.004,-.07,.006],q=[.012,-.128,-.052]
+  const w=A-.012,m=[w-.004,-.07,.006],q=[M?0:.012,-.128,-.052]
   t.tinta(0x1c1d1f,.8).ambos(()=>{
    t.tubo([[w-.006,-.004,-.05],entre([w-.006,-.004,-.05],m,.5),m],[[.0011,.0075],[.0011,.0075],[.0011,.0065]],4,{tapas:[0,0]})
    t.tubo([[w-.008,-.012,.055],m],[[.0011,.0075],[.0011,.0065]],4,{tapas:[0,0]})

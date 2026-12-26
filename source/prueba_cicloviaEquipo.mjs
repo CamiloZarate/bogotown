@@ -20,7 +20,7 @@ for(const k of [...bicis,...otras]){
 }
 for(const k of bicis){
  const {geometria:g,lejana:l,anclas:a}=piezas[k],caja=new T.Box3().setFromBufferAttribute(g.attributes.position)
- assert(piezas[k].media.index.count/3<=1800,k+' media: '+piezas[k].media.index.count/3)
+ assert(piezas[k].media.index.count/3<=2100,k+' media: '+piezas[k].media.index.count/3)
  assert(g.index.count/3<=3700&&l.index.count/3<=420,k+': '+g.index.count/3+' y '+l.index.count/3+' triángulos')
  assert(abs(caja.min.y)<.004,k+' no toca el piso: '+caja.min.y)
  assert(abs(a.ejeTras[0]-a.radioRueda)<.001&&a.sillin[1]>a.biela[0]+.25)

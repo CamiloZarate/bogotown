@@ -44,7 +44,7 @@ function rueda(t,k,cual){
  const base=m.aro==='alto'?ra-.03:ra-.016
  // Maza con sus dos alas.
  const mw=chica?.03:.034,al=chica?.018:.022
- t.tinta(k==='mtb'?0x26272a:ALU,.35,.8).torno([[.012,-mw-.014],[al,-mw],[.012,0],[al,mw],[.012,mw+.014]],6,{quiebre:40})
+ t.tinta(k==='mtb'?0x26272a:ALU,.35,.8).torno(t.medio?[[.012,-mw-.014],[al*.9,0],[.012,mw+.014]]:[[.012,-mw-.014],[al,-mw],[.012,0],[al,mw],[.012,mw+.014]],6,{quiebre:40})
  // Radios cruzados: prismas de tres caras, afinados.
  t.tinta(k==='ruta'?0x2a2b2e:0xc3c7ca,.32,.75)
  for(let i=0;i<n;i++){
@@ -71,7 +71,7 @@ function rueda(t,k,cual){
   // Disco de freno, al lado contrario de la cadena.
   t.tinta(0xb4b8bb,.3,.9);const r=.082
   t.torno([[r-.013,-mw-.013],[r,-mw-.012],[r-.013,-mw-.011]],18,{quiebre:25})
-  for(let i=0;i<5;i++){const a=i/5*2*PI;t.tubo([[-mw-.012,cos(a)*.012,sin(a)*.012],[-mw-.012,cos(a+.35)*(r-.011),sin(a+.35)*(r-.011)]],[.004,.003],3,{tapas:[0,0]})}
+  if(!t.medio)for(let i=0;i<5;i++){const a=i/5*2*PI;t.tubo([[-mw-.012,cos(a)*.012,sin(a)*.012],[-mw-.012,cos(a+.35)*(r-.011),sin(a+.35)*(r-.011)]],[.004,.003],3,{tapas:[0,0]})}
  }
  t.desde=[0,0,0]
 }
@@ -106,7 +106,7 @@ function bielas(t,k){
  t.desde=[0,0,0]
 }
 function sillin(t,k,c,ang=0){
- const {m}=puntos(k),W=m.anchoS,L=m.largoS,n=7
+ const {m}=puntos(k),W=m.anchoS,L=m.largoS,n=t.medio?5:7
  // c: punto donde se apoyan los isquiones. Las secciones van de la punta a la cola.
  const forma=[[-.66,.12,-.008,.016],[-.62,.25,0,.026],[-.12,.44,0,.034],[.18,.95,.002,.04],[.31,.97,.005,.034],[.365,.6,-.002,.016]]
  const g=k==='urbana'||k==='nino'||k==='nina'?1.45:1
@@ -211,7 +211,8 @@ export function bici(k){
   }
   let i=0;t.tinta(0x6f7276,.42,.8)
   const an4=pts.map((p,i)=>{const w=i%2?.0032:.0022;return {p,w}})
-  t.tubo(pts,an4.map(({w})=>[w,.0044]),4,{tapas:[0,0],giro:.5,quiebre:80,matiz:p=>1})
+  const usar=(_,i)=>!t.medio||i%2===0||i===pts.length-1
+  t.tubo(pts.filter(usar),an4.filter(usar).map(({w})=>[w,.0044]),t.medio?3:4,{tapas:[0,0],giro:.5,quiebre:80})
   if(desv){
    const [j1,j2]=an._j,o=0x1d1e21
    t.tinta(o,.4,.4).tubo([[ds+.004,R-.012,h+.004],[ds+.012,R-.04,h+.02],[ds+.006,j1[1]+.022,j1[2]+.012]],[[.009,.01],[.011,.013],[.01,.011]],6)
@@ -277,8 +278,8 @@ export function bici(k){
      [suma(o,[-.006,-.01,-.014]),[.09,y+.045,z-.075],[.025,y-.05,z-.055],q>0?[.018,p1[1]-.06,p1[2]+.02]:[.012,R*2+.05,z-.03]],4)
    if(k==='nina'){
     // Cintas de colores en la punta del puño.
-    const cs=[[0xffd23f,0],[0xff5fa2,.4],[0x55c7f0,-.4],[0xffffff,.15]]
-    for(const [c,e] of cs)t.tinta(c,.5).tubo([P(1),suma(P(1),[.035,-.012+e*.03,.02+e*.03]),suma(P(1),[.052,-.075,.035+e*.05])],[[.0012,.004],[.0012,.0045],[.0008,.003]],3,{tapas:[0,0]})
+    const cs=[[0xffd23f,-.2],[0xff5fa2,.4],[0x55c7f0,-.4],[0xffffff,.15]]
+    for(const [c,e] of t.medio?cs.slice(0,2):cs)t.tinta(c,.5).tubo([P(1),suma(P(1),[.035,-.012+e*.03,.02+e*.03]),suma(P(1),[.052,-.075,.035+e*.05])],[[.0012,.004],[.0012,.0045],[.0008,.003]],3,{tapas:[0,0]})
    }
   })
   // Timbre.
@@ -305,7 +306,7 @@ export function bici(k){
  if(k==='ruta'||k==='mtb'){
   const u=dir(B,DT0),n=[0,u[2]*-1,u[1]].map((v,i)=>i===1?abs(u[2]):i===2?u[1]:0),c=suma(entre(B,DT0,k==='mtb'?.3:.32),n,m.baja+.041)
   // n: perpendicular al tubo diagonal, hacia el sillín.
-  t.tinta(0x18191b,.4,.3).ambos(()=>t.tubo([suma(suma(c,n,-.036),u,.07),suma(suma(suma(c,[.037,0,0]),n,-.014),u,.05),suma(suma(suma(c,[.034,0,0]),n,.018),u,.02),suma(suma(suma(c,[.014,0,0]),n,.037),u,-.04),suma(suma(c,n,-.034),u,-.05)],.0028,3,{tapas:[0,0]}))
+  if(!t.medio)t.tinta(0x18191b,.4,.3).ambos(()=>t.tubo([suma(suma(c,n,-.036),u,.07),suma(suma(suma(c,[.037,0,0]),n,-.014),u,.05),suma(suma(suma(c,[.034,0,0]),n,.018),u,.02),suma(suma(suma(c,[.014,0,0]),n,.037),u,-.04),suma(suma(c,n,-.034),u,-.05)],.0028,3,{tapas:[0,0]}))
   botella(t,suma(c,u,-.055),u)
  }
  if(k==='urbana'){
@@ -320,7 +321,7 @@ export function bici(k){
    t.tubo([[.02,yp-.05,z0-.03],[.055,yp,z0+.03],[.062,yp,z0+.1],[.062,yp,z1-.02],[.04,yp,z1+.02],[0,yp,z1+.022]],.0058,4,{tapas:[0,0]})
    t.tubo([[ds+.006,R+.012,h],[.064,yp,h-.05]],.005,4,{tapas:[0,0]}).tubo([[ds+.006,R+.012,h],[.064,yp,h+.075]],.005,4,{tapas:[0,0]})
   })
-  for(let i=0;i<5;i++){const z=z0+.06+i*.062;t.tubo([[-.06,yp,z],[.06,yp,z]],.0042,4,{tapas:[0,0],ref:[0,1,0]})}
+  for(let i=0;i<5;i+=t.medio?2:1){const z=z0+.06+i*.062;t.tubo([[-.06,yp,z],[.06,yp,z]],.0042,4,{tapas:[0,0],ref:[0,1,0]})}
   t.tinta(0xc01f1a,.25).caja([0,yp-.022,z1+.024],[.07,.032,.012])
   pintura(.3).tubo([[.066,B[1],B[2]-rp-.012],[.066,B[1]+.03,B[2]-.03],[.066,B[1]+.047,B[2]+.03],[.066,R+.035,h-.05],[.066,R+.02,h-.005]],[[.004,.012],[.005,.062],[.005,.048],[.005,.03],[.004,.018]],6)
   const f=d(m.corona+.02);t.tinta(0x1b1c1e,.4,.3).tubo([[0,f[1]+.012,f[2]-.03],[0,f[1]+.018,f[2]-.06]],.007,5)
@@ -345,7 +346,7 @@ export function bici(k){
   // Canasta tejida al frente.
   const f=[0,an.punoDer[1]-.045,d(m.corona+.1)[2]-.118]
   t.tinta(0xf6f2ee,.7);const W=.092,H=.105,DP=.066,pared=(q,y)=>[[W*q,y,DP*q],[-W*q,y,DP*q],[-W*q,y,-DP*q],[W*q,y,-DP*q]].flatMap(([x,y,z],i,a)=>{const [X,Y,Z]=a[(i+1)%4];return [[x*.92+X*.08,y,z*.92+Z*.08],[x*.5+X*.5,y,z*.5+Z*.5],[x*.08+X*.92,y,z*.08+Z*.92]]}).map(p=>suma(f,p))
-  const filas=[];for(let i=0;i<=2;i++)filas.push(pared(.8+.1*i,-H+H*i/2))
+  const filas=[];for(let i=0;i<=2;i+=t.medio?2:1)filas.push(pared(.8+.1*i,-H+H*i/2))
   t.piel(filas.map(r=>r.slice().reverse()),{doble:true,tapas:[1,0],quiebre:25})
   detalle(.5).tubo([...pared(1.02,0),pared(1.02,0)[0]],.006,3,{tapas:[0,0],ref:[0,1,0]})
  }
