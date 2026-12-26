@@ -3,12 +3,16 @@ import {existsSync,readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {sectorUrbano} from '../../dist/urbana.js'
 import {sectoresNorte} from '../../dist/extensionNorte.js'
+import {asignarNiveles} from '../../dist/desniveles.js'
 const {hypot,ceil,round,min,max,abs}=Math
 const celdas=new Map()
 export function celda(id){
  if(!celdas.has(id)){
   const [i,j]=id.split('_').map(Number),f=new URL('../../dist/ciudad/'+(sectorUrbano(i,j)?'urbana/':sectoresNorte.has(id)?'norte/':'')+id+'.bin',import.meta.url)
-  celdas.set(id,existsSync(f)?JSON.parse(gunzipSync(readFileSync(f))):null)
+  const d=existsSync(f)?JSON.parse(gunzipSync(readFileSync(f))):null
+  // Como ciudad.js al abrirla: en los deprimidos cambia ejes y quita los reemplazados.
+  if(d){asignarNiveles(d[0],id);d[0]=d[0].filter(v=>v[6]!==3)}
+  celdas.set(id,d)
  }
  return celdas.get(id)
 }

@@ -8,7 +8,7 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import {casar,celdasDe,crearRed,enLinea,medir} from './red.mjs'
-import {guias,libres,uniones,recortes} from './guias.mjs'
+import {guias,libres,recortes,saltos,uniones} from './guias.mjs'
 import {centroSemaforo,haySemaforo} from '../../dist/semaforosDatos.js'
 
 globalThis.fetch=async p=>new Response(await readFile(new URL('../../dist/'+String(p).split('?')[0],import.meta.url)))
@@ -45,16 +45,17 @@ function esquinas(P){
  R.push(P.at(-1))
  return R
 }
-// Puntos cada 6 m con ancho y desnivel; luego se quitan los que caen en línea recta.
+// Puntos cada metro con ancho y desnivel (la rampa se sigue de a poco, como el jugador); luego se quitan los que
+// caen en línea recta.
 async function levantar(P){
  const sl=medir(P),L=sl.at(-1),S=[]
  let h=0
- const pasos=[...new Set([...sl.map(s=>round(s*100)/100),...Array.from({length:ceil(L/6)},(_,k)=>k*6)])].sort((a,b)=>a-b)
+ const pasos=[...new Set([...sl.map(s=>round(s*100)/100),...Array.from({length:ceil(L)},(_,k)=>k)])].sort((a,b)=>a-b)
  let i=1
  for(const s of pasos){
   while(i<P.length-1&&sl[i]<s-1e-6)i++
-  const [x,z,u,v]=enLinea(P,sl,s),a=atan2(u,-v)
-  await cargarPagina(x,z)
+  const [a0,b0]=P[i-1],[a1,b1]=P[i],l=sl[i]-sl[i-1]||1,t=min(1,(s-sl[i-1])/l),x=a0+(a1-a0)*t,z=b0+(b1-b0)*t,a=atan2(a1-a0,b0-b1)
+  if(!(round(s)&15))await cargarPagina(x,z)
   const hondo=offsetPaso(x,z,a,min(h,0)),alto=offsetPuente(x,z,a,max(h,0))
   h=hondo<-.02?hondo:alto>.02?alto:0
   if(![x,z,h].every(Number.isFinite))throw Error('Punto roto a los '+s+' m: '+[x,z,h,P[i-1],P[i]])
@@ -128,7 +129,7 @@ for(const t of oficiales){
   // Alternar trozos casados y trozos libres.
   let P=[],desde=0
   const trozo=(a,b)=>{const r=[enLinea(l,sl,a)];for(let q=0;q<l.length;q++)if(sl[q]>a+.01&&sl[q]<b-.01)r.push(l[q]);r.push(enLinea(l,sl,b));return r.map(p=>p.slice(0,2))}
-  const calle=(a,b)=>{if(b-a>1)P.push(...casar(red,trozo(a,b),{extra:(c,co,s)=>extra(c,co,s+a)}))}
+  const calle=(a,b)=>{if(b-a>1)P.push(...casar(red,trozo(a,b),{salto:saltos[clave],extra:(c,co,s)=>extra(c,co,s+a)}))}
   for(const [a,b,w] of F){calle(desde,a);P.push(...w?trozo(a,b).map(([x,z])=>[x,z,w]):casar(red,trozo(a,b),{ciclo:true}));desde=b}
   calle(desde,L)
   P=sinRetrocesos(P)
@@ -147,7 +148,7 @@ console.log('oficial',informe.reduce((s,r)=>s+r[1],0),'juego',informe.reduce((s,
 const D=n=>round(n*10),nombres=[...new Set(salida.flatMap(t=>t.lineas.flatMap(l=>l.cruces.map(c=>c.nombre))))]
 const empacar=l=>{
  const p=[],w=[],y=[];let X=0,Z=0,W,Y=0
- l.P.forEach(([x,z,a,h],k)=>{x=D(x);z=D(z);p.push(x-X,z-Z);X=x;Z=z;a=round(a*100);h=round(h*20);if(a!==W){w.push(k,a);W=a}if(h!==Y){y.push(k,h);Y=h}})
+ l.P.filter((q,k)=>!k||D(q[0])!==D(l.P[k-1][0])||D(q[1])!==D(l.P[k-1][1])).forEach(([x,z,a,h],k)=>{x=D(x);z=D(z);p.push(x-X,z-Z);X=x;Z=z;a=round(a*100);h=round(h*20);if(a!==W){w.push(k,a);W=a}if(h!==Y){y.push(k,h);Y=h}})
  return [l.id,p,w,y,l.cruces.flatMap(c=>[D(c.s),D(c.ancho),nombres.indexOf(c.nombre)*8+c.lados*2+c.principal]),l.pasa.flat().map(D)]
 }
 const texto=salida.map(t=>' '+JSON.stringify([t.id,t.nombre,t.horario,t.lineas.map(empacar)])).join(',\n')
