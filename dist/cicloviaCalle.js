@@ -92,11 +92,20 @@ export function* planeo(l,s0,s1,otras=[]){
  for(let i=ceil(s0/cada);i*cada<s1;i++){
   const s=i*cada;if(s<4||s>n-4||!libre(s,4))continue
   punto(l,s,q);const h=hash(clave,i),a=atan2(q.u,-q.v),desnivel=q.desnivel
+  if(q.ancho<2.6)orillar(s,q,h)
   if(q.ancho<2||ajena(q.x,q.z))continue
   if(i%round(AVISO/cada)===3){
    const k=[0,1,0,2][floor(i/round(AVISO/cada))&3]
    poner('valla'+k,q.x,q.z,a+(h%9-4)*.012,{desnivel});solidos.push(capsula(q.x,q.z,a,.55,.12))
   }else poner('cono',q.x+((h>>>4)%9-4)*.012,q.z+((h>>>8)%9-4)*.012,(h%628)/100,{desnivel})
+ }
+ // Donde se cierra un solo carril (el deprimido de la 26, junto a TransMilenio), los conos van por el lado abierto.
+ function orillar(s,{x,z,u,v,ancho,desnivel},h){
+  for(const m of [1,-1]){
+   const X=x-v*m*(ancho+.3),Z=z+u*m*(ancho+.3)
+   if(via(X-v*m*1.3,Z+u*m*1.3)>-.3||ajena(X,Z))continue
+   poner('cono',X,Z,(h%628)/100,{desnivel})
+  }
  }
  for(const c of cruces){
   if(c.s<s0||c.s>=s1)continue
