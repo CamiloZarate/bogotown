@@ -539,7 +539,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  function hayCampo(q,k){
   const R=max(q._u,q._hl+.15);if(jug.hay){const tx=sin(q.a),tz=-cos(q.a),dx=jug.x-q.x,dz=jug.z-q.z,ad=dx*tx+dz*tz,la=-dx*tz+dz*tx;if(ad>-q._hl-.6&&ad<R+1.4&&la>-2*R-.9&&la<1)return false}
   for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._g===2||o._u>(o._e===q._e?q._u+.8:R+.58))continue
-   const x=(q._s-o._s)*o._e,nece=(o.v*o.v/4+o.v*.4)*k
+   const x=(q._s-o._s)*o._e,nece=(o.v*o.v/3+o.v*.5)*k
    if(o._e===q._e){if(x>0&&x-o._hl-(o.v<.3?q._hl+.03:.95)<nece)return false}
    else if(x>-(o._hl+q._hl+.6)&&x-R-o._hl-.6<nece)return false}
   return true
