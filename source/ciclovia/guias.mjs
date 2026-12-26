@@ -29,7 +29,7 @@ export const corridas={
 export const cortes={
  'TRM07.0':[[[-3037.5,10791],[-3045.5,10842]]],
  'TRM09.0':[[[-3092,5284],[-3106,5312]]],
- 'TRM10.0':[[[-3094,5283],[-3112,5304]]],
+ 'TRM10.0':[[[-3094,5283],[-3119,5307]]],
 }
 // Trazo a mano entre dos distancias. 16: la alameda no tiene puente propio en el canal y usa el de la calle vecina.
 // 04: paso del separador de la 170 en la Carrera 14.

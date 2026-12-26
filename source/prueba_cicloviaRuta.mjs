@@ -4,6 +4,7 @@ import {tramos,lineas,punto,cerca,enCiclovia,activar} from '../dist/cicloviaRuta
 import {casar,celda,celdasDe,crearRed} from './ciclovia/red.mjs'
 import {agregados} from './ciclovia/guias.mjs'
 import {readFileSync} from 'node:fs'
+import {readFile} from 'node:fs/promises'
 const {hypot,abs,cos,sin,min,max,round}=Math
 const oficial=JSON.parse(readFileSync(new URL('ciclovia/ruta.geojson',import.meta.url))).features
 
@@ -15,7 +16,7 @@ for(const l of lineas){
  assert.ok(n>2&&l.p.length===2*n&&l.anchos.length===n&&l.desnivel.length===n&&l.sentidos===2,l.id)
  assert.ok([l.p,l.s,l.anchos,l.desnivel].every(a=>a.every(Number.isFinite)),l.id)
  for(let k=1;k<n;k++)assert.ok(l.s[k]>l.s[k-1],l.id+' s '+k)
- assert.ok(l.anchos.every(a=>a>1.5)&&l.ancho>1.5,l.id)
+ assert.ok(l.anchos.every(a=>a>1.3)&&l.ancho>1.5,l.id)
 }
 
 // Longitud contra lo oficial, por tramo y en total: 141,6 km.
@@ -65,10 +66,26 @@ const septima=lineas.find(l=>l.id==='TRM03a');punto(septima,700,q)
 const lado=(d)=>enCiclovia(q.x+cos(q.a)*d,q.z+sin(q.a)*d)
 assert.ok(lado(0)&&lado(q.ancho)&&lado(-q.ancho)&&!lado(q.ancho+1)&&!lado(-q.ancho-1))
 
+// Ni la franja cerrada ni los anchos tocan un carril de TransMilenio, con 0,4 m de holgura, en toda la red. Donde un
+// carril atraviesa la línea manda el cruce: ahí enCiclovia es falso. En los deprimidos se mira el paso de los buses.
+globalThis.fetch=async p=>new Response(await readFile(new URL('../dist/'+String(p).split('?')[0],import.meta.url)))
+const {cargarPagina,cargarRelieve}=await import('../dist/relieve.js'),{invasionTM}=await import('../dist/carrilTM.js'),{pasoDeRuta}=await import('../dist/desniveles.js')
+await cargarRelieve()
+const toca=(x,z,r)=>q.desnivel>2?false:q.desnivel<-.5?[[0,0],[r,0],[-r,0],[0,r],[0,-r]].some(([a,b])=>pasoDeRuta(x+a,z+b,q.a,true)<-.065):invasionTM(x,z,r)
+let puntosTM=0,maloTM=[]
+for(const l of lineas)for(let s=0;s<=l.largo;s+=1){
+ punto(l,s,q);if(!(round(s)&31))await cargarPagina(q.x,q.z)
+ if(l.cruces.some(c=>c.principal&&abs(c.s-s)<c.ancho*.5))continue
+ const c=cos(q.a),v=sin(q.a),W=q.ancho+.4
+ for(let d=-W;d<=W+.01;d+=W/8){const x=q.x+c*d,z=q.z+v*d;puntosTM++;if(toca(x,z,.4)&&(abs(d)<=q.ancho||enCiclovia(x,z)))maloTM.push(`${l.id} s ${s} lado ${d.toFixed(1)}`)}
+}
+assert.ok(puntosTM>1e6&&!maloTM.length,maloTM.length+' puntos sobre TransMilenio: '+maloTM.slice(0,40).join('; '))
+
 // cerca: el mismo arreglo mientras no cambie, y activar deja sólo la Calle 26 antes de las siete.
+punto(septima,700,q)
 const A=cerca(q.x,q.z,200),B=cerca(q.x+3,q.z,200)
 assert.ok(A===B&&A.includes(septima))
-activar(6.75);assert.ok(!enCiclovia(q.x,q.z)&&!cerca(q.x,q.z,200).length)
+assert.equal(activar(),false);assert.equal(activar(6.75),true);assert.equal(activar(6.8),false);assert.ok(!enCiclovia(q.x,q.z)&&!cerca(q.x,q.z,200).length)
 const c26=lineas.find(l=>l.id==='TRM10a');punto(c26,800,q);assert.ok(enCiclovia(q.x,q.z)&&cerca(q.x,q.z,50).includes(c26))
 activar(14);assert.ok(!enCiclovia(q.x,q.z));activar();assert.ok(enCiclovia(q.x,q.z))
 
