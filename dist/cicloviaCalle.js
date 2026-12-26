@@ -128,11 +128,11 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
    while(A>-tope&&via(X+u*(A-.3),Z+v*(A-.3))<-.02)A-=.3
    while(B<tope&&via(X+u*(B+.3),Z+v*(B+.3))<-.02)B+=.3
    if(B-A<2.2||B-A>26)return
-   cerrar(X,Z,u,v,A,B,nx,nz,c,h)
+   cerrar(X,Z,u,v,A,B,nx,nz,c,h,doble)
    return
   }
  }
- function cerrar(X,Z,u,v,A,B,nx,nz,c,h){
+ function cerrar(X,Z,u,v,A,B,nx,nz,c,h,doble){
   // Mirando hacia quien llega por la calle.
   const mira=atan2(nx,-nz),L=B-A,puestos=[],nv=L>9?2:1
   const m=max(2,round((L-1)/2.9)),medio=m/2
@@ -155,7 +155,7 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
   cerradas.push({x:X+u*(A+B)/2,z:Z+v*(A+B)/2,a:mira,ancho:L,x0:X+u*A,z0:Z+v*A,x1:X+u*B,z1:Z+v*B,s:c.s,linea:l.id,nombre:c.nombre})
   // Un servidor social o un guardián cuida las bocacalles anchas.
   const de=turno[0]+turno[1]
-  if(L>6&&h%90<de)gente.push({quien:h%3?3+(h>>>5)%2:(h>>>6)%3,x:X-nx*1.5+u*(A+L*.3),z:Z-nz*1.5+v*(A+L*.3),a:mira,gesto:(h>>>7)%3?0:1})
+  if(L>6&&!doble&&h%90<de)gente.push({quien:h%3?3+(h>>>5)%2:(h>>>6)%3,x:X-nx*1.5+u*(A+L*.3),z:Z-nz*1.5+v*(A+L*.3),a:mira,gesto:(h>>>7)%3?0:1})
  }
  // Cruce regulado: las bicicletas esperan detrás de la cinta mientras pasan los carros.
  function cruce({c,desde,hasta},h){
@@ -164,20 +164,22 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
    if(S<2||S>n-2)continue
    punto(l,S,q)
    const X0=q.x,Z0=q.z,U=q.u,V=q.v,Nx=-V,Nz=U,mira=atan2(-U*d,V*d),semi=q.ancho,desnivel=q.desnivel
-   const D=[1,-1].map(m=>min(semi-.3,(sardinel(X0,Z0,Nx*m,Nz*m,.8,semi+3)??semi)-.45))
+   const bordes=[1,-1].map(m=>sardinel(X0,Z0,Nx*m,Nz*m,.8,semi+3)),D=bordes.map(b=>min(semi-.3,(b??semi)-.45))
+   // Lo que no es la raya va arriba del sardinel: en la calzada estorbaría a las bicicletas que pasan.
+   const orilla=(m,aire)=>{const b=bordes[m>0?0:1];if(b===null)return null;const o=(b+aire)*m,x=X0+Nx*o,z=Z0+Nz*o;return via(x,z)>0&&!bloqueo(x,z,.3,null,false)?o:null}
    const P=[[D[0],'cono'],[0,'cono'],[-D[1],'cono']]
    for(const [o,que] of P)poner(que,X0+Nx*o,Z0+Nz*o,h%628/100,{desnivel})
    // La cinta que se abre y se cierra está del lado por donde llegan las bicicletas: van por su derecha.
    const llega=d>0?-1:1,o=llega>0?D[0]:-D[1]
    for(const y of [.46,.84])poner('cinta',X0+Nx*.1*llega,Z0+Nz*.1*llega,0,{X:X0+Nx*(o-.1*llega),Z:Z0+Nz*(o-.1*llega),y,cruce:c,desnivel})
-   // Del lado contrario salen; ahí va la valla que recuerda el horario, contra el sardinel.
-   const w=-llega>0?D[0]:-D[1];
-   if(semi>=3.4){const f=X0+Nx*(w-.55*Math.sign(w)),g=Z0+Nz*(w-.55*Math.sign(w));poner('valla'+(d>0?5:1),f+U*d*1.4,g+V*d*1.4,atan2(U*d,-V*d),{desnivel});solidos.push(capsula(f+U*d*1.4,g+V*d*1.4,mira,.62,.12))}
-   // Gente: el guardián en el eje con la paleta; servicio social al otro costado; policía donde los hay.
-   const suerte=(h>>>(d>0?3:9))%100
-   gente.push({quien:suerte%3,x:X0+Nx*.12*llega-U*d*.75,z:Z0+Nz*.12*llega-V*d*.75,a:atan2(U*d,-V*d),cruce:c,desnivel})
-   if(turno[1]&&abs(o)>2.1&&suerte<30+turno[1]*4)gente.push({quien:3+suerte%2,x:X0+Nx*(o-.15*llega)-U*d*.7,z:Z0+Nz*(o-.15*llega)-V*d*.7,a:atan2(U*d,-V*d),cruce:c,desnivel})
-   if(d>0&&suerte<turno[2]*14)gente.push({quien:7,x:X0+Nx*(w-.5*Math.sign(w))-U*d*.4,z:Z0+Nz*(w-.5*Math.sign(w))-V*d*.4,a:mira+.5,gesto:1,desnivel})
+   // Del lado contrario salen; ahí va la valla que recuerda el horario, sobre el andén.
+   const w=orilla(-llega,.8)
+   if(w!==null){const f=X0+Nx*w+U*d*1.4,g=Z0+Nz*w+V*d*1.4;if(via(f,g)>.2){poner('valla'+(d>0?5:1),f,g,atan2(U*d,-V*d));solidos.push(capsula(f,g,mira,.62,.12))}}
+   // Gente: el guardián en el eje, detrás del cono, con la paleta; servicio social y policía en las orillas.
+   const suerte=(h>>>(d>0?3:9))%100,frente=atan2(U*d,-V*d),e=orilla(llega,.4),f=orilla(-llega,.35)
+   gente.push({quien:suerte%3,x:X0-U*d*.75,z:Z0-V*d*.75,a:frente,cruce:c,desnivel})
+   if(turno[1]&&e!==null&&suerte<30+turno[1]*4)gente.push({quien:3+suerte%2,x:X0+Nx*e-U*d*.5,z:Z0+Nz*e-V*d*.5,a:frente,cruce:c})
+   if(d>0&&f!==null&&suerte<turno[2]*14)gente.push({quien:7,x:X0+Nx*f-U*d*.6,z:Z0+Nz*f-V*d*.6,a:mira+.5,gesto:1})
   }
  }
  // Módulos de venta y mecánicos: andén ancho o separador, dejando paso a pie, en grupos.
