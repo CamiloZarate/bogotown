@@ -8,7 +8,7 @@ import {cerrarCalzadas} from './calzadaCerrada.js'
 const {hypot,min}=Math
 const ALCANCE=230,REVISAR=20
 // Los carros paran unos segundos antes de que cruce la gente y arrancan cuando ya salió el último.
-const ANTES=4,DESPUES=4,SUSTO=25
+const ANTES=3,DESPUES=3,SUSTO=25
 const motor=p=>!!p.seat&&!p.seat.avion&&!(p.seat.ride&&p.seat.tipo==='bike')
 // armado(): el jugador lleva un arma en la mano o lo busca la policía. motores(lista): agrega los vehículos de otros jugadores.
 export function crearCiclovia({T,scene,camera,altura,telefono,circuitos=null,alCambiar,armado,motores,modo='real'}){
