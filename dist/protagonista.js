@@ -692,7 +692,7 @@ function animaciones(T,{scene,clips,clone,medidas:m},raiz,armasReales,sinEquipo)
  const pose={pecho:new T.Vector3()}
  let tiempo=0,mira=0,aire=0,trepa=0,descenso=0,aterrizaje=0,alturaPrevia=-1
  raiz.add(g)
- return (dt,{x:X,y:Y,z:Z,a,obstaculo,velocidad=0,salto=0,trepando=false,vertical=0,ataque=-1,arma=0,modelo=arma,apuntar=false,pitch=0,combo=0})=>{
+ return (dt,{x:X,y:Y,z:Z,a,obstaculo,velocidad=0,salto=0,trepando=false,vertical=0,ataque=-1,arma=0,modelo=arma,apuntar=false,pitch=0,combo=0,desde})=>{
   tiempo+=dt
   mira+=((apuntar&&arma?1:0)-mira)*(1-exp(-dt*20))
   if(descenso<-.5&&salto<=0)aterrizaje=min(1,-descenso*.2)
@@ -716,7 +716,7 @@ function animaciones(T,{scene,clips,clone,medidas:m},raiz,armasReales,sinEquipo)
    rodilla=alta?paso((o.fase-.22)/.61):0
    pose.agarre=peso*paso((o.distancia+.15)/.36)*paso((o.t-.035)/.09)
   }
-  const zancada=carrera.avanzar(dt,velocidad)
+  const zancada=carrera.avanzar(dt,velocidad,desde)
   const {andar,correr,ciclo,fase,ritmo,intensidad}=zancada,ang=fase*2*PI
   const pesoCarrera=correr*(1-aire)*(1-peso)
   for(const {b,q} of reposo)b.quaternion.copy(q)

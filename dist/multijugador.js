@@ -3,7 +3,7 @@
 // Cada navegador manda la suya hasta 10 veces por segundo y decide si le dio a otro
 // (sin árbitro: es para jugar entre amigos).
 // Los carros de los demás son carros de verdad (autoInvitado) y su gente, el mismo personaje del jugador. Los que no
-// alcanzan cupo de personaje, o cuyo modelo no ha bajado, se ven como una figura del color de su nombre: nunca invisibles.
+// alcanzan cupo de personaje, o cuyo modelo no ha bajado, son la misma persona en su versión liviana (figurasSala.js).
 import {alturaRemota} from './salto.js'
 import {entradaCilindro} from './impactos.js'
 import {arsenal,pesos,ARMAS} from './arsenal.js'
@@ -12,7 +12,7 @@ import {sueloDePie} from './personajes.js'
 import {cars,autoInvitado,revestirAuto,ubicarAuto} from './cars.js'
 import {monturaAjena,quitarMonturaAjena,pose} from './rides.js'
 import {telefono} from './telefono.js'
-import {mergeGeometries} from './BufferGeometryUtils.js'
+import {figurasSala} from './figurasSala.js'
 import {semilla,iniciarCaida,posarCaida,libreParaCaer,personaJugador} from './enemigos.js'
 import {tr,sinIdioma} from './idioma.js'
 
@@ -389,10 +389,10 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   if(o)return o
   const color=COLORES[semilla(id)%COLORES.length],g=new T.Group()
   g.visible=false;scene.add(g)
-  o={id,nombre:'',color,tinte:new T.Color(color).lerp(new T.Color(0x3a3d45),.88),g,persona:personaJugador(id),av:null,movil:null,ve:'',puesto:'',ataque:-1,caida:0,tumbo:null,camino:[],compas:.1,salto:false,
+  o={id,nombre:'',color,g,persona:personaJugador(id),av:null,figura:null,fase:semilla(id)%97/97,movil:null,ve:'',puesto:'',ataque:-1,caida:0,tumbo:null,camino:[],compas:.1,salto:false,
    meta:{x:0,z:0,n:0,h:0,a:0,v:0,s:false,m:0,ap:false,pi:0,sa:0},ahora:{x:0,z:0,n:0,a:0,v:0},listo:false,bajas:0,lejos:0}
   otros.set(id,o)
-  etiquetar(o)
+  etiquetar(o);figuras.pedir()
   return o
  }
  // ---- En qué anda cada uno ----
@@ -427,11 +427,7 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   return o.movil
  }
  // ---- Cupo de personajes y figuras ----
- const parte=(r,l,x,y,z,giro=0)=>new T.CapsuleGeometry(r,l,2,7).rotateZ(giro).translate(x,y,z)
- const cuerpo=new T.InstancedMesh(mergeGeometries([parte(.17,.34,0,1.2,0),parte(.14,.12,0,.92,0),...[-1,1].flatMap(k=>[parte(.078,.66,k*.095,.41,k*.09),parte(.05,.48,k*.245,1.12,k*-.05,k*.09)])]),new T.MeshStandardMaterial({roughness:.8}),CUPO)
- const cabeza=new T.InstancedMesh(new T.SphereGeometry(.13,10,8).translate(0,1.62,0),new T.MeshStandardMaterial({color:0xb98a68,roughness:.8}),CUPO)
- for(const m of [cuerpo,cabeza]){m.name='Jugadores lejanos';m.count=0;m.visible=false;m.frustumCulled=false;scene.add(m)}
- const lugar=new T.Matrix4()
+ const figuras=figurasSala({T,scene,cupo:CUPO})
  let revision=0,cupo=telefono?6:16,ritmo=16,paciencia=3
  function soltarPersonaje(o){
   if(!o.av)return
@@ -540,7 +536,8 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
    tiempo+=dt;tiempo=Math.abs(ya-tiempo)>.25?ya:tiempo+(ya-tiempo)*.04
    const ahora=tiempo
    repartirPersonajes(dt)
-   let figuras=0
+   if(otros.size)figuras.pedir()
+   figuras.empezar(p.x,altura(p.x,p.z),p.z)
    for(const o of otros.values()){
     if(!o.listo){o.g.visible=false;continue}
     const a=o.ahora,m=o.meta,c=o.camino,t=ahora-ATRASO
@@ -550,8 +547,11 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
     const f=B.t>A.t?Math.max(0,Math.min(1+ADELANTO/(B.t-A.t),(t-A.t)/(B.t-A.t))):1
     const x=A.x+(B.x-A.x)*f,z=A.z+(B.z-A.z)*f,n=A.n+(B.n-A.n)*Math.min(1,f),rumbo=A.a+giro(A.a,B.a)*Math.min(1,f)
     if(o.salto||Math.hypot(x-a.x,z-a.z)>40){Object.assign(a,{x,z,n,a:rumbo});a.pie=null;o.caida=0;o.salto=false}
+    const xa=a.x,za=a.z
     a.x+=(x-a.x)*fino;a.z+=(z-a.z)*fino;a.n+=(n-a.n)*k;a.a+=giro(a.a,rumbo)*fino
-    a.s=m.s;a.v=m.v
+    a.s=m.s
+    // El paso sale de lo que avanza en pantalla: a pie el juego no manda su velocidad, y así los zapatos no resbalan.
+    if(dt>0)a.v+=(Math.min(9,Math.hypot(a.x-xa,a.z-za)/dt)-a.v)*(1-Math.exp(-dt*14))
     // La calzada (carros) y el piso que pisa el otro: su propio apoyo si lo manda.
     const suelo=altura(a.x,a.z)+a.n
     // Interpolar la suma una sola vez. Al dejar un tablero, el nivel
@@ -574,22 +574,23 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
     else o.tumbo??=iniciarCaida(a.x,a.z,a.a,libreParaCaer,semilla(o.id))
     const q=o.tumbo,tumbado=q?Math.min(1,q.th/q.max):0,av=o.av
     if(av&&!q?.quieto){
-     av.actualizar(dt,{x:a.x,y:pie,z:a.z,a:q?a.a+q.giro*Math.min(1,q.t/.4):a.a,visible:!a.s,velocidad:q?0:Math.abs(a.v),
-      salto:m.sa||0,vertical:0,ataque:q?-1:o.ataque,arma:q?0:arma.clase,modelo:m.m,apuntar:!q&&m.ap,pitch:m.pi,combo:0})
+     // La vuelta del paso es una sola: al cambiar de figura a personaje sigue el mismo pie adelante.
+     o.fase=av.actualizar(dt,{x:a.x,y:pie,z:a.z,a:q?a.a+q.giro*Math.min(1,q.t/.4):a.a,visible:!a.s,velocidad:q?0:a.v,desde:o.fase,
+      salto:m.sa||0,vertical:0,ataque:q?-1:o.ataque,arma:q?0:arma.clase,modelo:m.m,apuntar:!q&&m.ap,pitch:m.pi,combo:0})??o.fase
      if(q)posarCaida(av,q,Math.min(.1,dt),pie,(x,z)=>sueloDePie(altura,x,z))
      else if(av.raiz)av.raiz.rotation.x=0
     }
-    if(!a.s&&!av?.raiz.visible&&o.lejos<LEJOS&&!tumbado){
-     lugar.makeRotationY(Math.PI-a.a).setPosition(a.x,pie,a.z)
-     cuerpo.setMatrixAt(figuras,lugar);cabeza.setMatrixAt(figuras,lugar);cuerpo.setColorAt(figuras++,o.tinte)
+    if(!a.s&&!av?.raiz.visible&&o.lejos<LEJOS){
+     // Sin huesos que doblar, cae de una pieza.
+     if(q)q.th=Math.max(q.th,q.max*Math.min(1,o.caida/.75)**2)
+     figuras.poner(o,dt,a.x,pie,a.z,q?a.a+q.giro*Math.min(1,o.caida/.4):a.a,q?0:a.v,q?q.th*q.lado:0)
     }
     // El nombre crece con la distancia para que se alcance a leer.
-    const alto=(av?.medidas?.coronilla??1.75)+.3,tam=Math.max(.8,Math.min(9,(o.lejos+4)*.075))
+    const alto=(av?.medidas?.coronilla??figuras.alto(o))+.3,tam=Math.max(.8,Math.min(9,(o.lejos+4)*.075))
     o.etiqueta.scale.set(1.6*tam,.4*tam,1);o.etiqueta.visible=o.lejos<(telefono?160:260)*(volando?4:1)
     o.etiqueta.position.y=(a.s?volando?3:movil?.obj.userData.ride?2:1.9:alto+(.55-alto)*tumbado)+.2*tam
    }
-   for(const m of [cuerpo,cabeza]){m.count=figuras;m.visible=figuras>0;m.instanceMatrix.needsUpdate=figuras>0}
-   if(figuras&&cuerpo.instanceColor)cuerpo.instanceColor.needsUpdate=true
+   figuras.terminar()
    for(let i=trazos.length-1;i>=0;i--){
     const q=trazos[i];q.t-=dt;q.l.material.opacity=Math.max(0,q.t/.12)
     if(q.t<=0){scene.remove(q.l);q.l.geometry.dispose();q.l.material.dispose();trazos.splice(i,1)}
