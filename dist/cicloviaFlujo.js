@@ -669,24 +669,26 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   }
   if(tope<4&&q.v<.1){if(!q.gesto)q.gesto='espera'}else if(q.gesto==='espera'&&q.v>.4)q.gesto=''
  }
+ // El patinador se va de un lado al otro con cada empuje; la patineta dibuja eses largas.
+ const vaiven=q=>q._f===6?.1*sin(TAU*q.fase)*min(1,q.v*.4):q._f===7?.15*sin(q.rodado*.52)*min(1,q.v*.4):0
  // Decidir (mirar a los demás, escoger puesto, frenar) se hace 30 veces por segundo cerca y 16 lejos; moverse, en cada cuadro.
  function avanza(q,dt){
   let nv=q.v+q._ac*dt;if(nv<.02){nv=q._v0<.05||q._ac<=0?0:.02;if(q._ac<0)q._ac=0}
   if(q._ac>0&&nv>q._v0&&q.v<=q._v0)nv=q._v0
   const la=(q._f<3||q._f===6||q._f===7?1.5:2)*dt;q._w+=topa(q._wd-q._w,-la,la);if(abs(q._w)>q._lw)q._w=q._lw*sign(q._w)
   const v=q._v,e=q._e,ax=q.x,az=q.z,aa=q.a
-  let s=q._s,u=q._u,qq=q._q,x,z,a,fin=false;const ld0=q._ld
+  let s=q._s,u=q._u,qq=q._q,x,z,a,fin=false;const ld0=q._ld,vv=vaiven(q)
   if(q._g===2){
    bez(q,qq/q._gl);const k=hypot(O[2],O[3])/q._gl;qq+=(q.v+nv)/2*dt/max(.35,k)
    if(qq>=q._gl){qq=q._gl;fin=true}
    // En plena curva también se le abre campo al jugador, sin dejar la curva.
    let ld=0;if(jug.hay&&abs(jug.x-ax)<6&&abs(jug.z-az)<6){const c=1/(hypot(O[2],O[3])||1),cx=O[2]*c,cz=O[3]*c,dx=jug.x-O[0],dz=jug.z-O[1],ad=dx*cx+dz*cz,la=-dx*cz+dz*cx,f=q._r+jug.r+.35;if(ad>-1.2&&ad<5&&abs(la)<f){const izq=la-f,der=la+f;ld=q._u0>1.4||izq>-.5?izq:der}}
    q._ld+=topa((ld-q._ld)*2,-.25-nv*.3,.25+nv*.3)*dt
-   bez(q,qq/q._gl);const c=1/(hypot(O[2],O[3])||1);x=O[0]-O[3]*c*q._ld;z=O[1]+O[2]*c*q._ld;a=atan2(O[2],-O[3])
+   bez(q,qq/q._gl);const c=1/(hypot(O[2],O[3])||1);x=O[0]-O[3]*c*(q._ld+vv);z=O[1]+O[2]*c*(q._ld+vv);a=atan2(O[2],-O[3])
   }else{
    lugar(v,s,e*u);const bx=O[0],bz=O[1];lugar(v,s+e*.4,e*u);const g=max(.3,hypot(O[0]-bx,O[1]-bz)/.4),wl=q._w,av=sqrt(max(0,((q.v+nv)/2)**2-wl*wl*.9))
    s=topa(s+e*av*dt/g,.01,v.L-.01);const lim=anchoDe(v,s,e)-q._r+.02;if(!(wl>0&&u>lim-.05))u+=wl*dt;if(u>lim)u=max(lim,u-.5*dt)
-   lugar(v,s,e*u);x=O[0];z=O[1];const r=atan2(O[2]*e,-O[3]*e),ob=r+atan2(wl,max(.55,av))*topa(nv/.6,0,1);a=ob
+   lugar(v,s,e*(u+vv));x=O[0];z=O[1];const r=atan2(O[2]*e,-O[3]*e),ob=r+atan2(wl,max(.55,av))*topa(nv/.6,0,1);a=ob
   }
   // El cuerpo gira con la curva, con su propia pesadez.
   const da=angulo(a-aa),fr=1-exp(-dt*(q._f<3?7:8)),gm=(q._f<3?min(2.7,.35+nv*1.1):2.9)*dt;let gi=topa(da*(q._g===2?min(1,fr*1.8):fr),-max(gm,.4*dt),max(gm,.4*dt));if(nv<.05&&q._g!==2)gi*=min(1,nv*20)
@@ -694,7 +696,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // Última palabra: nadie se mete en el cuerpo de nadie.
   let mal=choca(q,x,z,na,ax,az,aa)
   if(mal){cuenta.toques++
-   if(q._g!==2){lugar(v,s,e*q._u);if(!choca(q,O[0],O[1],na,ax,az,aa)){x=O[0];z=O[1];u=q._u;q._w=0;mal=false}}
+   if(q._g!==2){lugar(v,s,e*(q._u+vv));if(!choca(q,O[0],O[1],na,ax,az,aa)){x=O[0];z=O[1];u=q._u;q._w=0;mal=false}}
    if(mal){q._w=0;q._ac=0;if(q.v>.5)cuenta.frenazos++;q._ld=ld0;nv=max(0,q.v-9*dt);s=q._s;u=q._u;qq=q._q;x=ax;z=az;na=aa;fin=false;gi=0}
   }
   const di=hypot(x-ax,z-az)
