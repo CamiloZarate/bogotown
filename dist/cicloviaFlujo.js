@@ -693,7 +693,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     if(quiere&&(q._u>.85||q.quieto>8)&&(abs(v.kap[round(q._s/v.H)])<.045||q.quieto>20)){
      q._ga=fin&&falta<1.6;if(q._ga&&!q.gesto&&q._can>1)q.gesto=q._i&1?'descansa':'toma'
      const b=v.vuelta;b.v=v;b.s=q._s;b.dir=-e;b.a=atan2(-tx,tz)
-     if(solo(q)&&hayCampo(q,va?.65:q._can>12?.8:1)){curva(q,b);q._g=2;q._sP=q._s;q.gesto='';q._md=25;q._go=v;q._vu=null;q._sal=-1;q._can=0}else if(q._ga||va)q._can+=dt
+     if(solo(q)&&hayCampo(q,va?.65:q._can>18&&q._can%14>9?.5:q._can>12?.8:1)){curva(q,b);q._g=2;q._sP=q._s;q.gesto='';q._md=25;q._go=v;q._vu=null;q._sal=-1;q._can=0}else if(q._ga||va)q._can+=dt
     }
    }
   }
@@ -747,8 +747,8 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // A quien da la vuelta a mitad de cuadra se le deja terminar: frenan los que vienen detrás por su izquierda y los de frente.
   if(q._g===0)for(let j=0;j<F.n;j++){
    const o=A[j];if(!o.vivo||o===q||o._v!==v&&o._go!==v)continue
-   // Quien lleva un minuto esperando con sus niños saca la mano unos segundos, y le abren campo los que alcanzan a frenar tranquilos.
-   const pide=o._ga&&o._g===0&&o._can>60&&o._can%30>25;if(!pide&&(o._g!==2||o._go!==v||o._ge!==v||o._vu!==null))continue
+   // Quien lleva 18 s esperando con sus niños saca la mano unos segundos, y le abren campo los que alcanzan a frenar tranquilos.
+   const pide=o._ga&&o._g===0&&o._can>18&&o._can%14>7;if(!pide&&(o._g!==2||o._go!==v||o._ge!==v||o._vu!==null))continue
    const x=((pide?o._s:o._sP)-q._s)*e,R=max(pide?o._u:o._u0,o._hl+.15),mismo=e===(pide?o._e:-o._gd);if(pide&&(q._cr||x-(mismo?0:R)-q._hl-.9<q.v*q.v/3.2+q.v*.3))continue
    if(x<-1||x>30||q._u>R+(mismo?.75:.58))continue
    if(mismo){if((pide||o._q<o._gl*.6)&&x>0)frenar(max(.05,x-q._hl-.95),0,.2)}
