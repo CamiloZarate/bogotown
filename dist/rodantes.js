@@ -1,9 +1,9 @@
 import {cierre} from './calzadaCerrada.js'
-let estreno=0
 // Tráfico ligero. Los circuitos se comparten con los carros, pero cada piloto
 // decide su velocidad y su posición lateral. El jugador conserva sus monturas.
 const {sin,cos,min,max,abs,hypot}=Math
 const calles=[0,0,4,0,5,1,2,4,0,5,2,1,0]
+let estreno=0 // revisión de la ciclovía ya aplicada
 const consulta={listas:[[]],autos:[],cotas:new Float64Array(0),x:Infinity,z:Infinity}
 function salida(q,p,fz,trazar,inicial){
  const n=q.salida??0
@@ -207,7 +207,7 @@ export function circular(p,dt,fuera,iniciar,muestra,bloqueo,pose,trazar,inicial=
  for(const q of m.ligeros){
   if(q.activo){
    const dx=q.x-p.x,dz=q.z-p.z
-   if(dx*dx+dz*dz>245**2||cierre.dentro&&q.tipo!=='bike'&&cierre.dentro(q.x,q.z)&&(estreno!==cierre.revision||dx*dx+dz*dz>70**2)||!enVista(dx,dz)&&dx*dx+dz*dz>(q.fuera!==fuera?75:126)**2){
+   if(dx*dx+dz*dz>245**2||q!==p.seat&&cierre.dentro&&q.tipo!=='bike'&&cierre.dentro(q.x,q.z)&&(estreno!==cierre.revision||dx*dx+dz*dz>70**2||!enVista(dx,dz))||!enVista(dx,dz)&&dx*dx+dz*dz>(q.fuera!==fuera?75:126)**2){
     if(q.vuelco)restaurar(q)
     q.activo=q.obj.visible=false;q.ruta=null
    }
@@ -251,4 +251,5 @@ export function circular(p,dt,fuera,iniciar,muestra,bloqueo,pose,trazar,inicial=
   pose(q)
   q.obj.rotation.z-=min(.27,max(-.27,giro*q.marcha/max(.01,dt)*.068+inclinacion*.063))
  }
+ estreno=cierre.revision
 }
