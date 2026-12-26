@@ -92,7 +92,7 @@ export function tallaBici(e,b){
  // Con el pedal abajo la pierna queda casi estirada.
  const [,sy,sz]=b.sillin,[by,bz]=b.biela,abajo=hypot(sy+.02-(by-b.largoBiela),sz-bz+.02)
  const pierna=e.pierna*.972+e.rep[13][1]*.93-.085*e.alto*.96
- return max(.86,min(1.12,abajo/pierna))
+ return max(.6,min(1.05,abajo/pierna))
 }
 export function ciclista(e,b,k,f,{de='pedalea',lado=1}={}){
  const P=new Pose(e),a=2*PI*f,esc=v=>v.map(x=>x/k),[,sy,sz]=b.sillin,[by,bz]=b.biela,L=b.largoBiela
@@ -103,6 +103,8 @@ export function ciclista(e,b,k,f,{de='pedalea',lado=1}={}){
  let c=esc([0,sy,sz]);c=[parado?.03*sin(a)*lado:.006*sin(a),c[1]+isquion*cos(pelvis)*.97,c[2]-isquion*sin(pelvis)*.8]
  if(parado){c[1]+=.085+.018*cos(2*a);c[2]-=.17}
  if(quieto){c[1]-=.055;c[2]-=.2}
+ // Si la pierna no alcanza el pedal de abajo, se sienta un poco más bajo.
+ const falta=hypot(sy+.02-(by-L),sz-bz+.02)/k-(e.pierna*.985+e.rep[13][1]*.93-isquion*.96);if(!parado&&!quieto&&falta>0)c[1]-=min(.05,falta)
  const cadera=suma(c,girar(rx(-pelvis),[0,centro[1],centro[2]]))
  // La espalda se inclina lo necesario para que los brazos lleguen con el codo apenas doblado.
  const puños=[b.punoDer,b.punoIzq].map(esc),brazo=e.brazo+e.antebrazo,flexion=b.tronco>36?.93:b.tronco>20?.94:.955
@@ -145,7 +147,7 @@ export function sentado(e,s,k,f){
  return P
 }
 // ---- A pie, con los giros horneados del personaje del juego. `g` cuadro de `giros`, `c` cadera en largos de pierna.
-export function aPie(e,giros,g,caderas,c,{correa=0,morral=0}={}){
+export function aPie(e,giros,g,caderas,c,{correa=0}={}){
  const P=new Pose(e),pie0=e.rep[13][1]
  for(let i=0;i<17;i++){
   const o=(g*17+i)*4,x=-giros[o]/32767,y=giros[o+1]/32767,z=-giros[o+2]/32767,w=giros[o+3]/32767

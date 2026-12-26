@@ -32,8 +32,16 @@ function figura(f){
   const [a,b,c,d]=s.caja.map((v,k)=>k<2?floor(v*L)-2:ceil(v*L)+2),r=piel.map((v,k)=>v/pielCuerpo[k])
   for(let y=max(0,b);y<min(L,d);y++)for(let x=max(0,a);x<min(L,c);x++)for(let k=0;k<3;k++){const i=4*(y*L+x)+k;foto[i]=min(255,foto[i]*r[k])}
  }
+ const uno=f.cabeza===f.cuerpo,boca=new Set()
+ // El interior de la boca no se ve: rojo oscuro.
+ ih.lista.forEach((s,k)=>{
+  if(s.cabeza<.9)return
+  let r=0,g=0,luz=0;for(const v of s.v){const i=4*(min(L-1,floor(h.UV[2*v+1]*L))*L+min(L-1,floor(h.UV[2*v]*L)));r+=h.foto[i];g+=h.foto[i+1];luz=max(luz,h.foto[i+1])}
+  if(r>2.1*g&&s.t.length<400)boca.add(k)
+ })
  const cara=f.cabeza===f.cuerpo?foto:Buffer.from(h.foto)
  if(f.tono||f.canas)for(const s of ih.lista)if(s.cabeza>.4||s.cuello>.6){
+  if(boca.has(ih.lista.indexOf(s))||s.t.length<90)continue
   const [a,b,c,d]=s.caja.map((v,k)=>k<2?floor(v*L)-2:ceil(v*L)+2)
   for(let y=max(0,b);y<min(L,d);y++)for(let x=max(0,a);x<min(L,c);x++){const i=4*(y*L+x);for(let k=0;k<3;k++)cara[i+k]=min(255,cara[i+k]*tono[k])}
  }
@@ -45,13 +53,6 @@ function figura(f){
   puntos.push({p:[0,1,2].map(k=>de[3*i+k]+(I?paso[k]:0)),n:[0,1,2].map(k=>o.N[3*i+k]),uv:[o.UV[2*i],o.UV[2*i+1]],w:w.map(x=>[x[0],x[1]/t]),I,isla:(I?ih:iq).de[i]+I*1000,zona:s.zona??'cabeza'})
   mapa[I].set(i,puntos.length-1);return puntos.length-1
  }
- const uno=f.cabeza===f.cuerpo,boca=new Set()
- // El interior de la boca no se ve: rojo oscuro.
- ih.lista.forEach((s,k)=>{
-  if(s.cabeza<.9)return
-  let r=0,g=0,luz=0;for(const v of s.v){const i=4*(min(L-1,floor(h.UV[2*v+1]*L))*L+min(L-1,floor(h.UV[2*v]*L)));r+=h.foto[i];g+=h.foto[i+1];luz=max(luz,h.foto[i+1])}
-  if(r>2.1*g&&s.t.length<400)boca.add(k)
- })
  for(let t=0;t<q.I.length;t+=3){
   const id=[q.I[t],q.I[t+1],q.I[t+2]];if(uno&&boca.has(iq.de[id[0]]))continue
   const n=id.filter(i=>pesoDe(q,i,[4])>.5).length
@@ -61,6 +62,7 @@ function figura(f){
   const id=[h.I[t],h.I[t+1],h.I[t+2]];if(boca.has(ih.de[id[0]]))continue
   if(id.every(i=>pesoDe(h,i,[3,4])>.5))tri.push(...id.map(i=>poner(h.P,h,1,i)))
  }
+ if(f.craneo)for(const v of puntos){const w=v.w.reduce((a,x)=>a+(x[0]===4?x[1]:0),0);if(w)for(let c=0;c<3;c++)v.p[c]+=(v.p[c]-q.rep[4][c])*(f.craneo-1)*w}
  // Mano cerrada sobre un manubrio (o floja al correr): los dedos dan la vuelta a un eje.
  const agarre=[0,0]
  for(const [k,m] of [[0,7],[1,10]]){
@@ -78,9 +80,14 @@ function figura(f){
    for(let c=0;c<3;c++)v.n[c]+=D[c]*(X-x)+pal[c]*(Y-y)
   })
  }
+ // Hueco del casco y lugar del morral, en reposo.
+ const yc=q.rep[4][1]+(h.extras.ojos+.042)*(f.craneo??1),cab=puntos.filter(v=>v.zona==='cabeza'&&v.w[0][0]===4&&v.p[1]>yc-.005&&v.p[1]<yc+.05),orden=(l,k)=>l.sort((a,b)=>a-b)[floor((l.length-1)*k)]
+ const zs=cab.map(v=>v.p[2]),delante=orden(zs,.99),detras=orden(zs,.06),ancho=orden(cab.map(v=>abs(v.p[0])),.9),coronilla=max(...puntos.filter(v=>v.w[0][0]===4).map(v=>v.p[1]))
+ const yb=(q.rep[2][1]+q.rep[5][1])/2+.05,atras=min(...puntos.filter(v=>v.zona==='arriba'&&abs(v.p[1]-yb)<.05&&abs(v.p[0])<.1).map(v=>v.p[2]))
+ const cr={y:yc,z:-(delante+detras)/2,ancho,largo:(delante-detras)/2,alto:coronilla-yc,morral:[yb,-atras]}
  // En el juego el frente es −z.
  for(const v of puntos){v.cara=v.n[2]>.2;for(const k of [0,2]){v.p[k]*=-1;v.n[k]*=-1}}
- return {puntos,tri,fotos:[foto,cara],mascara,rep:q.rep.map(([x,y,z])=>[-x,y,-z]),agarre}
+ return {puntos,tri,fotos:[foto,cara],mascara,rep:q.rep.map(([x,y,z])=>[-x,y,-z]),agarre,cr}
 }
 
 // ---- Lámina: cada isla de la foto se acomoda en la baldosa de la figura. La cara recibe más.
@@ -187,7 +194,7 @@ const octa=n=>{const l=abs(n[0])+abs(n[1])+abs(n[2])||1;let x=n[0]/l,y=n[1]/l;if
 // Dos texeles de 16 bits por punto: lugar y normal; lámina, huesos y pesos. Bit 15 de los huesos: prenda de abajo.
 function anotar(v){
  const w=v.w,a=w[0],b=w[1]??[a[0],0],c=w[2]??[a[0],0],pa=round(a[1]*255),pb=min(255-pa,round(b[1]*255))
- return [...v.p.map((x,i)=>max(0,min(65535,round((x+CENTRO[i])/ESCALA*65535)))),octa(v.n),...v.final.map(x=>max(0,min(65535,round(x*65535)))),a[0]|b[0]<<5|c[0]<<10|(v.zona==='pierna'?32768:0),pa|pb<<8]
+ return [...v.p.map((x,i)=>max(0,min(65535,round((x+CENTRO[i])/ESCALA*16383)*4))),octa(v.n),...v.final.map(x=>max(0,min(65535,round(x*8191)*8))),a[0]|b[0]<<5|c[0]<<10|(v.zona==='pierna'?32768:0),pa|pb<<8]
 }
 
 // ---- Equipo (dist/cicloviaEquipo.js): bicicletas y accesorios en la misma forma de tabla. Segundo texel: color 565, acabado
@@ -197,13 +204,15 @@ function equipo(){
  const {piezas}=abrirEquipo(d.buffer.slice(d.byteOffset,d.byteOffset+d.length),T),grupos={bici:[],suelto:[]}
  const sacar=(g,meta,espejo)=>{
   const {position:p,normal:n,color:c,acabado:a,giro}=g.attributes,P=Float32Array.from(p.array,x=>round(x*1e5)/1e5)
-  let I=Uint16Array.from(g.index.array);if(meta&&I.length/3>meta)I=simplificar(P,I,meta)
+  let I=Uint16Array.from(g.index.array);if(meta&&I.length/3>meta)I=simplificar(P,I,meta,()=>1,true)
   if(espejo){I=I.slice();for(let i=0;i<I.length;i+=3)[I[i],I[i+1]]=[I[i+1],I[i]]}
   const m=x=>round(max(0,min(1,x))*15),q=(x,k)=>round(max(0,min(1,x))**(1/2.2)*k)
-  return tiras([...I]).map(i=>[...[P[3*i]*(espejo?-1:1),P[3*i+1],P[3*i+2]].map((x,k)=>max(0,min(65535,round((x+CENTRO[k])/ESCALA*65535)))),octa([n.getX(i)*(espejo?-1:1),n.getY(i),n.getZ(i)]),
+  return tiras([...I]).map(i=>[...[P[3*i]*(espejo?-1:1),P[3*i+1],P[3*i+2]].map((x,k)=>max(0,min(65535,round((x+CENTRO[k])/ESCALA*16383)*4))),octa([n.getX(i)*(espejo?-1:1),n.getY(i),n.getZ(i)]),
    q(c.getX(i),31)<<11|q(c.getY(i),63)<<5|q(c.getZ(i),31),m(a.getX(i))|m(a.getY(i))<<4|m(a.getZ(i))<<8|m(a.getW(i))<<12,giro.getW(i),0])
  }
  for(const [k,p] of Object.entries(piezas)){
+  // La caramañola va acostada en la mano: su eje queda del lado del pulgar.
+  if(k==='caramanola')for(const g of new Set([p.geometria,p.lejana])){g.translate(0,-.085,0);g.rotateX(-Math.PI/2)}
   if(k.includes('.')||k==='correa')continue
   const bici=!!p.anclas.biela,niveles=bici?[sacar(p.geometria),sacar(p.media??p.geometria,1700),sacar(p.lejana)]:[sacar(p.geometria,620),sacar(p.lejana,140)]
   grupos[bici?'bici':'suelto'].push({nombre:k,anclas:p.anclas,niveles})
@@ -212,6 +221,18 @@ function equipo(){
  return grupos
 }
 
+// Los puntos se repiten entre tiras: viajan una vez, como diferencia con el anterior y por columnas de bytes, más la lista de cuál
+// va en cada puesto. `n` es cuántos distintos hay.
+function apretar(puntos){
+ const np=puntos.length/8,unicos=[],de=new Map(),lista=new Uint32Array(np)
+ for(let i=0;i<np;i++){const k=puntos.slice(i*8,i*8+8).join();if(i%65536===0)de.clear();let j=de.get(k);if(j===undefined){j=unicos.length;unicos.push(i);de.set(k,j)}lista[i]=unicos.length-1-j}
+ const n=unicos.length,distintos=new Uint8Array(n*16),puestos=new Uint8Array(np*2)
+ for(let c=0;c<8;c++){let a=0;for(let i=0;i<n;i++){const v=puntos[unicos[i]*8+c],d=(v-a+98304)%65536-32768,z=d<0?-2*d-1:2*d;distintos[2*c*n+i]=z&255;distintos[(2*c+1)*n+i]=z>>8;a=v}}
+ // 0 estrena un punto; k>0 repite el de hace k−1.
+ let hay=0;const nuevo=new Uint8Array(np);unicos.forEach(i=>{nuevo[i]=1})
+ for(let i=0;i<np;i++){const v=nuevo[i]?0:lista[i]+1;if(v>65535)throw Error('Repite de muy lejos');puestos[i]=v&255;puestos[np+i]=v>>8}
+ return {distintos,puestos}
+}
 globalThis.self=globalThis
 globalThis.createImageBitmap=async()=>({width:1024,height:1024})
 const red=globalThis.fetch;globalThis.fetch=async u=>u.protocol==='file:'?new Response(await readFile(u)):red(u)
@@ -248,7 +269,7 @@ try{
   const P=Float32Array.from(g.puntos.flatMap(v=>v.p)),importa=i=>{const v=g.puntos[i],z=v.zona;return z==='cabeza'?(v.cara?9:4):z==='mano'?2.2:z==='pie'?1.3:1}
   // Las copias de costura deben coincidir exactamente para que el reductor las reconozca: se redondean igual.
   for(let i=0;i<P.length;i++)P[i]=round(P[i]*1e5)/1e5
-  const niveles=[CERCA,LEJOS].map(n=>tiras([...simplificar(P,Uint16Array.from(g.tri),n,importa)]))
+  const niveles=[CERCA,LEJOS].map(n=>tiras([...simplificar(P,Uint16Array.from(g.tri),n,importa,n===LEJOS)]))
   console.log(f.clave,f.cabeza+'+'+f.cuerpo,g.tri.length/3,'→',niveles.map(n=>n.length/8+' tiras').join(' y '),'· escala',c.e.toFixed(2))
   return {f,g,niveles}
  })
@@ -256,7 +277,7 @@ try{
  for(const {f,g,niveles} of mallas){
   const base=[]
   niveles.forEach((t,n)=>{base.push(puntos.length/8);for(const i of t)puntos.push(...anotar(g.puntos[i]));for(let i=t.length;i<mayor[n];i++)puntos.push(...puntos.slice(-8))})
-  fichas.push({clave:f.clave,mujer:!!f.mujer,nino:!!f.nino,usos:f.usos,base,escala:f.escala??1,rep:g.rep.map(r=>r.map(x=>+x.toFixed(4))),agarre:g.agarre.map(x=>+x.toFixed(4)),tintes:f.tintes})
+  fichas.push({clave:f.clave,mujer:!!f.mujer,nino:!!f.nino,usos:f.usos,base,escala:f.escala??1,rep:g.rep.map(r=>r.map(x=>+x.toFixed(4))),agarre:g.agarre.map(x=>+x.toFixed(4)),craneo:Object.fromEntries(Object.entries(g.cr).map(([k,v])=>[k,Array.isArray(v)?v.map(x=>+x.toFixed(4)):+v.toFixed(4)])),tintes:f.tintes})
  }
  const sobre=equipo(),piezas=[],largos={bici:[],suelto:[]}
  for(const [g,lista] of Object.entries(sobre)){
@@ -275,7 +296,7 @@ try{
  plano.forEach((p,k)=>{for(let y=0;y<AL/2;y++)for(let x=0;x<AN/2;x++){const o=2*y*AN+2*x;color[(y+(k>>1)*AL/2)*AN+x+(k&1)*AN/2]=round((p[o]+p[o+1]+p[o+AN]+p[o+AN+1])/4)}})
  const luz=gris('luz',lum,AN,AL,'80'),tinta=gris('tinta',color,AN,AL,'78')
  const hombre=await pasos('hombre20'),mujer=await pasos('mujer08')
- const bloques={puntos:Uint16Array.from({length:puntos.length},(_,i)=>puntos[floor(i%(puntos.length/8))*8+floor(i/(puntos.length/8))]),
+ const bloques={...apretar(puntos),
   giros:Int16Array.from([...hombre.giros,...mujer.giros]),caderas:Float32Array.from([...hombre.caderas,...mujer.caderas]),luz:new Uint8Array(luz),tinta:new Uint8Array(tinta)}
  let o=0;const sitios={},partes=[]
  for(const [n,a] of Object.entries(bloques)){sitios[n]=[o,a.byteLength];const b=Buffer.alloc(ceil(a.byteLength/4)*4);Buffer.from(a.buffer,a.byteOffset,a.byteLength).copy(b);partes.push(b);o+=b.length}

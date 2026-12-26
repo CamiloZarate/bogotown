@@ -27,8 +27,9 @@ export function leer(clave){
  return {P:acc(p.attributes.POSITION),I:acc(p.indices)}
 }
 
-// importa(v): cuánto más pesa el error alrededor del vértice v (la cara, por ejemplo).
-export function simplificar(P,I,meta,importa=()=>1){
+// importa(v): cuánto más pesa el error alrededor del vértice v (la cara, por ejemplo). sueltos: los bordes abiertos también se
+// reducen, para mallas que se ven de lejos.
+export function simplificar(P,I,meta,importa=()=>1,sueltos=false){
  const nv=P.length/3,nt=I.length/3
  // Copias de un mismo punto (costuras de UV) forman un grupo.
  const grupo=new Int32Array(nv),copias=[],porPunto=new Map()
@@ -64,7 +65,7 @@ export function simplificar(P,I,meta,importa=()=>1){
   const a=grupo[tri[t][i]],b=grupo[tri[t][(i+1)%3]],k=a<b?a*ng+b:b*ng+a
   aristas.set(k,(aristas.get(k)||0)+1)
  }
- for(const [k,n] of aristas)if(n!==2){fijo[Math.floor(k/ng)]=1;fijo[k%ng]=1}
+ if(!sueltos)for(const [k,n] of aristas)if(n!==2){fijo[Math.floor(k/ng)]=1;fijo[k%ng]=1}
  const muerto=new Uint8Array(ng),version=new Int32Array(ng)
  const vecinos=g=>{const s=new Set();for(const t of deGrupo[g])for(const v of tri[t]){const h=grupo[v];if(h!==g)s.add(h)}return s}
  // A qué copia de V va cada copia de U: la que comparte un triángulo con ella.

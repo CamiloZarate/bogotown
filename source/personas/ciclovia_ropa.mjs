@@ -77,7 +77,7 @@ export function ajustar(q,ropa,isla){
   // Radio promedio de la prenda cada décimo de tramo: se corrige el promedio y se conserva la forma.
   const suma=new Float64Array(24),n=new Float64Array(24),datos=[]
   for(let v=0;v<nv;v++){
-   const w=pesoDe(q,v,cuales),s=isla.lista[isla.de[v]];if(w<.35||s.pie>.5||s.mano>.5||s.cabeza>.5)continue
+   const s=isla.lista[isla.de[v]],w=pesoDe(q,v,que==='pierna'&&s.pie<.5?[...cuales,13,16]:que==='brazo'&&s.mano<.5?[...cuales,7,10]:cuales);if(w<.35||s.pie>.5||s.mano>.5||s.cabeza>.5)continue
    const o=lugar(q,q.P[3*v],q.P[3*v+1],q.P[3*v+2],que),r=hypot(...o.r);if(o.t<0||o.t>2.15)continue
    const c=min(23,floor(o.t*10));suma[c]+=r;n[c]++;datos.push([v,o,r,c,w])
   }
@@ -123,7 +123,7 @@ export function pintar(q,ropa,isla,piel){
     visto[i]=dentro?2:1
     const p=[0,1,2].map(k=>q.P[3*id[0]+k]*wa+q.P[3*id[1]+k]*wb+q.P[3*id[2]+k]*wc),n=[0,1,2].map(k=>q.N[3*id[0]+k]*wa+q.N[3*id[1]+k]*wb+q.N[3*id[2]+k]*wc)
     const pliegue=max(.35,min(1.6,Y[i]/max(.03,medio[i])))
-    const brazo=pesoDe(q,id[wa>.5?0:wb>.5?1:2],[5,6,8,9])
+    const brazo=pesoDe(q,id[wa>.5?0:wb>.5?1:2],[5,6,7,8,9,10])
     const r=ropa.pinta({zona,p,n,pliegue,brazo,alto,Y:Y[i],prom,rgb:[f[4*i],f[4*i+1],f[4*i+2]],piel,grises,q,lugar:que=>lugar(q,...p,que),isla:s})
     if(r)poner(i,r[0],r[1])
    }
@@ -148,7 +148,7 @@ export function desenfocar(Y,r){
 export function tonoPiel(q,isla){
  const s=[0,0,0];let n=0
  for(const c of isla.lista)if(c.mano>.5)for(const v of c.v){const i=min(L-1,floor(q.UV[2*v+1]*L))*L+min(L-1,floor(q.UV[2*v]*L));for(let k=0;k<3;k++)s[k]+=q.foto[4*i+k];n++}
- return s.map(v=>v/n)
+ const m=s.map(v=>v/n),g=brillo(...m);return m.map(v=>g+(v-g)*.84)
 }
 
 // ---- Prendas. Cada una devuelve [color, cuánto recibe el tinte de la instancia] o nada para dejar la foto.
