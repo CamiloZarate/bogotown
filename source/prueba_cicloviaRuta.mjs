@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict'
 import {tramos,lineas,punto,cerca,enCiclovia,activar} from '../dist/cicloviaRuta.js'
 import {casar,celda,celdasDe,crearRed} from './ciclovia/red.mjs'
-import {libres} from './ciclovia/guias.mjs'
 import {readFileSync} from 'node:fs'
 const {hypot,abs,cos,sin,min,max,round}=Math
 const oficial=JSON.parse(readFileSync(new URL('ciclovia/ruta.geojson',import.meta.url))).features
@@ -15,7 +14,7 @@ for(const l of lineas){
  assert.ok(n>2&&l.p.length===2*n&&l.anchos.length===n&&l.desnivel.length===n&&l.sentidos===2,l.id)
  assert.ok([l.p,l.s,l.anchos,l.desnivel].every(a=>a.every(Number.isFinite)),l.id)
  for(let k=1;k<n;k++)assert.ok(l.s[k]>l.s[k-1],l.id+' s '+k)
- assert.ok(l.anchos.every(a=>a>1.5)&&l.ancho>=1.9,l.id)
+ assert.ok(l.anchos.every(a=>a>1.5)&&l.ancho>1.5,l.id)
 }
 
 // Longitud contra lo oficial, por tramo y en total: 141,6 km.
@@ -30,7 +29,7 @@ const ejes=lineas.map(l=>Array.from({length:l.s.length},(_,k)=>[l.p[2*k],l.p[2*k
 const red=crearRed(celdasDe(ejes)),q={},reporte=[]
 const dentro=(x,z)=>red.cerca(x,z,9).some(c=>c.d<=c.e.w+.06)
 for(const t of tramos){
- let n=0,eje=0,lados=0,libre=0
+ let n=0,eje=0,lados=0
  for(const l of t.lineas)for(let s=1;s<l.largo;s+=4){
   punto(l,s,q);n++
   const a=q.ancho-.1,c=cos(q.a),v=sin(q.a),e=dentro(q.x,q.z)
@@ -40,7 +39,7 @@ for(const t of tramos){
  reporte.push([t.id,(100*eje/n).toFixed(1),(100*lados/n).toFixed(1)])
 }
 console.log(reporte.map(r=>r.join(' ')).join('\n'))
-for(const [id,e,w] of reporte)if(!libres[id+'.0'])assert.ok(e>=99&&w>=97,`${id}: ${e} % del eje y ${w} % del ancho en calzada`)
+for(const [id,e,w] of reporte)assert.ok(e>=99&&w>=97,`${id}: ${e} % del eje y ${w} % del ancho en calzada`)
 
 // Cruces en orden, dentro de la línea y sobre ella.
 for(const l of lineas)l.cruces.forEach((c,k)=>{

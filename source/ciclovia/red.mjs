@@ -21,7 +21,8 @@ export function celdasDe(lineas,vecinas=1){
  }
  return [...ids]
 }
-// Aristas {a,b,w,c,n,s,L}: w semiancho, c clase, n nombre, s un solo sentido (de a hacia b).
+// Aristas {a,b,w,c,n,s,L}: w semiancho, c clase, n nombre, s un solo sentido (de a hacia b). Las ciclorrutas (zona 7
+// de la celda) entran con c=-1: por ahí va la ciclovía en la Alameda El Porvenir, donde no hay calle.
 export function crearRed(ids){
  const nodos=[],aristas=[],rejilla=new Map(),mapa=new Map(),vistas=new Set(),C=32
  const nodo=(x,z)=>{
@@ -29,7 +30,8 @@ export function crearRed(ids){
   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const n of rejilla.get((i+a)+'_'+(j+b))||[])if(hypot(nodos[n].x-x,nodos[n].z-z)<.35)return n
   const n=nodos.push({x,z,e:[]})-1,k=i+'_'+j;if(!rejilla.has(k))rejilla.set(k,[]);rejilla.get(k).push(n);return n
  }
- for(const id of ids)for(const [w,c,n,p,s] of celda(id)?.[0]||[])for(let k=1;k<p.length;k++){
+ const ciclorrutas=id=>(celda(id)?.[2]||[]).filter(z=>z[0]===7).map(z=>[200,-1,'Alameda',z[1],0])
+ for(const id of ids)for(const [w,c,n,p,s] of [...celda(id)?.[0]||[],...ciclorrutas(id)])for(let k=1;k<p.length;k++){
   const a=nodo(p[k-1][0]/10,p[k-1][1]/10),b=nodo(p[k][0]/10,p[k][1]/10),cl=min(a,b)+'_'+max(a,b)
   if(a===b||vistas.has(cl))continue
   vistas.add(cl)
@@ -47,6 +49,7 @@ export function crearRed(ids){
  return {nodos,aristas,cerca}
 }
 function alcance(nodos,c,tope){
+ const mismo=c.e.c<0
  const dist=new Map(),prev=new Map(),cola=[]
  const meter=(n,d,p)=>{if(d<=tope&&d<(dist.get(n)??1e9)){dist.set(n,d);prev.set(n,p);cola.push([d,n])}}
  meter(c.e.a,c.t*c.e.L,null);meter(c.e.b,(1-c.t)*c.e.L,null)
@@ -54,7 +57,7 @@ function alcance(nodos,c,tope){
   let m=0;for(let k=1;k<cola.length;k++)if(cola[k][0]<cola[m][0])m=k
   const [d,n]=cola[m];cola[m]=cola.at(-1);cola.pop()
   if(d>dist.get(n))continue
-  for(const e of nodos[n].e)meter(e.a===n?e.b:e.a,d+e.L,n)
+  for(const e of nodos[n].e)if(e.c<0===mismo)meter(e.a===n?e.b:e.a,d+e.L,n)
  }
  return {dist,prev}
 }
@@ -62,8 +65,8 @@ export function medir(l){const s=[0];for(let k=1;k<l.length;k++)s.push(s[k-1]+hy
 export function enLinea(l,s,d){let i=1;while(i<l.length-1&&s[i]<d)i++;const L=s[i]-s[i-1]||1,t=max(0,min(1,(d-s[i-1])/L)),[a,b]=l[i-1],[c,e]=l[i];return [a+(c-a)*t,b+(e-b)*t,(c-a)/L,(e-b)/L]}
 // Viterbi sobre muestras cada 25 m. `extra(c,co,s)` agrega costo a un candidato; un salto en línea recta entre
 // calzadas que no se tocan (por el separador, en un cruce) se permite con multa.
-export function casar(red,l,{paso=25,sigma=6,radio=45,beta=8,salto=26,extra=()=>0}={}){
- const {nodos,cerca}=red,sl=medir(l),total=sl.at(-1),n=max(1,round(total/paso)),capas=[]
+export function casar(red,l,{paso=25,sigma=6,radio=45,beta=8,salto=26,ciclo=false,extra=()=>0}={}){
+ const {nodos}=red,cerca=(x,z,r)=>red.cerca(x,z,r).filter(c=>ciclo?c.e.c<0:c.e.c>=0),sl=medir(l),total=sl.at(-1),n=max(1,round(total/paso)),capas=[]
  for(let k=0;k<=n;k++){
   const s=total*k/n,[x,z,u,v]=enLinea(l,sl,s)
   capas.push(cerca(x,z,radio).slice(0,16).map(c=>{const A=nodos[c.e.a],B=nodos[c.e.b],co=((B.x-A.x)*u+(B.z-A.z)*v)/c.e.L;return {...c,s,costo:(c.d/sigma)**2/2+(1-abs(co))*6+extra(c,co,s),v:Infinity}}))

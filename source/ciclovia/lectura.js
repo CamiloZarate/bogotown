@@ -1,6 +1,8 @@
 const {abs,floor,hypot,max,min}=Math
 // Una línea: p [x,z,…] por el eje de la calzada cerrada; anchos y desnivel por punto; largo en m; `s` son metros
-// desde el comienzo. `ancho` es el semiancho útil más angosto del recorrido normal; `anchos` el de cada punto.
+// desde el comienzo. En un cruce, `ancho` son metros a lo largo de la línea y `lados` por dónde sale la calle mirando en
+// el rumbo `a`: 1 derecha, 2 izquierda, 3 ambos. Los `principal` tienen paso controlado; los demás van con valla.
+// `ancho` es el semiancho útil más angosto del recorrido normal; `anchos` el de cada punto.
 // La cota del piso es altura(x,z)+desnivel (puentes y deprimidos).
 function abrir([id,d,w,y,c,q],tramo){
  const n=d.length/2,p=new Float32Array(2*n),s=new Float32Array(n),anchos=new Float32Array(n),desnivel=new Float32Array(n)
@@ -13,7 +15,7 @@ function abrir([id,d,w,y,c,q],tramo){
   anchos[k]=a;desnivel[k]=h
  }
  const l={id,tramo,p,s,anchos,desnivel,largo:s[n-1],ancho:[...anchos].sort((a,b)=>a-b)[floor(n*.1)],sentidos:2,cruces:[],pasa:q.map(v=>v/10)}
- for(let k=0;k<c.length;k+=3){const e=punto(l,c[k]/10,{});l.cruces.push({id:id+k/3,s:c[k]/10,x:e.x,z:e.z,a:e.a,ancho:c[k+1]/10,calzada:e.ancho,nombre:nombres[c[k+2]>>1],principal:!!(c[k+2]&1)})}
+ for(let k=0;k<c.length;k+=3){const e=punto(l,c[k]/10,{});l.cruces.push({id:id+k/3,s:c[k]/10,x:e.x,z:e.z,a:e.a,ancho:c[k+1]/10,calzada:e.ancho,nombre:nombres[c[k+2]>>3],lados:c[k+2]>>1&3,principal:!!(c[k+2]&1)})}
  return l
 }
 // Escribe en `sal` el punto a `s` metros: x, z, rumbo a (hacia adelante), ancho útil, desnivel e índice del lado.
@@ -46,11 +48,8 @@ let version=0
 export function activar(hora=null){
  lineas.forEach((l,n)=>{const [a,b]=l.tramo.horario,v=hora==null||hora>=a&&hora<b?1:0;if(v!==activas[n]){activas[n]=v;version++}})
 }
-const cruzado=(l,s)=>{
- for(const c of l.cruces)if(c.principal&&abs(s-c.s)<c.ancho*.5)return true
- for(let k=0;k<l.pasa.length;k+=2)if(s>l.pasa[k]&&s<l.pasa[k+1])return true
- return false
-}
+const enPaso=(l,s)=>{for(const c of l.cruces)if(c.principal&&abs(s-c.s)<c.ancho*.5)return true;return false}
+const aOtroNivel=(l,s)=>{for(let k=0;k<l.pasa.length;k+=2)if(s>l.pasa[k]&&s<l.pasa[k+1])return true;return false}
 // ¿El punto está en la calzada cerrada? Falso en los cruces principales y donde otra vía pasa por encima o por debajo.
 export function enCiclovia(x,z,margen=0){
  const g=casillas.get(clave(floor(x/lado),floor(z/lado)))
@@ -62,8 +61,9 @@ export function enCiclovia(x,z,margen=0){
   const l=lineas[n],p=l.p,X=p[2*k-2],Z=p[2*k-1],u=p[2*k]-X,v=p[2*k+1]-Z,L=u*u+v*v
   const t=L?max(0,min(1,((x-X)*u+(z-Z)*v)/L)):0,a=x-X-u*t,b=z-Z-v*t,r=min(l.anchos[k-1],l.anchos[k])+.4+margen
   if(a*a+b*b>=r*r)continue
-  if(cruzado(l,l.s[k-1]+(l.s[k]-l.s[k-1])*t))return false
-  fuera=false
+  const s=l.s[k-1]+(l.s[k]-l.s[k-1])*t
+  if(enPaso(l,s))return false
+  if(!aOtroNivel(l,s))fuera=false
  }
  return !fuera
 }
