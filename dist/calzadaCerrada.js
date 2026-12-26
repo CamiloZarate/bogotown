@@ -1,8 +1,9 @@
 // Calzadas cerradas a los motores (ciclovia.js). Con todo abierto `dentro` es null y preguntar cuesta una comparación.
 // dentro(x,z): la calzada cerrada, sin contar los cruces por donde sí pasan carros. rutas: circuitos del núcleo suspendidos.
 // solidos: vallas y puestos cerca del jugador, {x,z,r} o {x,z,X,Z,r}.
-export const cierre={dentro:null,rutas:null,solidos:null,revision:0}
-export function cerrarCalzadas(dentro,rutas=null,solidos=null){cierre.dentro=dentro;cierre.rutas=rutas;cierre.solidos=solidos;cierre.revision++}
+// pasos: cruces cercanos donde el guardián da paso a la gente, {x,z,u,v,medio,semi,pare}; con pare, los motores esperan.
+export const cierre={dentro:null,rutas:null,solidos:null,pasos:null,revision:0}
+export function cerrarCalzadas(dentro,rutas=null,solidos=null,pasos=null){cierre.pasos=pasos;cierre.dentro=dentro;cierre.rutas=rutas;cierre.solidos=solidos;cierre.revision++}
 export function tocaSolido(x,z,r){
  for(const s of cierre.solidos){
   const dx=x-s.x,dz=z-s.z,R=s.r+r
@@ -11,4 +12,14 @@ export function tocaSolido(x,z,r){
   if((dx-t*u)**2+(dz-t*v)**2<R*R)return true
  }
  return false
+}
+// Metros desde el morro (a `largo` del centro) hasta donde debe parar un motor con rumbo (u,v). Infinity si nadie cruza.
+export function esperaPaso(x,z,u,v,largo){
+ let d=Infinity
+ if(cierre.pasos)for(const c of cierre.pasos){
+  if(!c.pare||Math.abs(u*c.u+v*c.v)>.64)continue
+  const dx=c.x-x,dz=c.z-z,f=dx*u+dz*v-c.medio-2.2-largo
+  if(f>-.55&&f<55&&f<d&&Math.abs(dx*v-dz*u)<c.semi)d=f
+ }
+ return d
 }

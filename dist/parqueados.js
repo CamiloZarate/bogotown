@@ -157,7 +157,7 @@ export function parqueados(crear,mobile) {
   // y sólo los de al lado: más allá de unos 25 m basta la malla liviana del que está quieto.
   const alcance = c => c.escaso ? 22 : relevo
   const cercanos = []
-  let datos = [], red = preparar([]), espera = 0, anteriorX = Infinity, anteriorZ = Infinity
+  let revision = 0, datos = [], red = preparar([]), espera = 0, anteriorX = Infinity, anteriorZ = Infinity
 
   // Nadie lo ha tocado: puede volver a ser un carro quieto.
   const intacto=q=>!q.garaje&&!q.desplazado&&!q.guiado&&!q.tomado&&(q.salud??100)===100
@@ -268,7 +268,8 @@ export function parqueados(crear,mobile) {
     espera -= dt
     const cambio = datos.length!==vecinas.length || vecinas.some((v,i)=>datos[i]!==v)
     const avance = (p.x-anteriorX)**2+(p.z-anteriorZ)**2
-    if (!cambio && espera>0 && avance<22**2) return
+    if (!cambio && espera>0 && avance<22**2 && revision===cierre.revision) return
+    revision=cierre.revision
     if (cambio) {
       datos = vecinas.slice()
       red = preparar(datos)
@@ -285,6 +286,8 @@ export function parqueados(crear,mobile) {
       if (p.seat===q||q.guiado) continue
       if (posiciones.has(q)) {
         const distancia2=(q.x-p.x)**2+(q.z-p.z)**2,c=enCupo.get(q),relevado=c?.modelo&&!c.lejano&&c.ocupado&&intacto(q)
+        // Al abrir la ciclovía se van los que estaban parqueados en esa calzada.
+        if (cierre.dentro?.(q.x,q.z)&&intacto(q)) {quitar(q);libres.push(q);continue}
         const maximo=!intacto(q) ? 240 : relevado ? alcance(c)+9 : retencion
         // Liberar antes los cupos que ya quedaron fuera de cámara y
         // detrás del carro. Conservar los que el jugador ha movido.
