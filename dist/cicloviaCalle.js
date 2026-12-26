@@ -103,7 +103,7 @@ export function* planeo(l,s0,s1,otras=[]){
  function orillar(s,{x,z,u,v,ancho,desnivel},h){
   for(const m of [1,-1]){
    const X=x-v*m*(ancho+.3),Z=z+u*m*(ancho+.3)
-   if(via(X-v*m*1.3,Z+u*m*1.3)>-.3||ajena(X,Z))continue
+   const x1=X-v*m*1.3,z1=Z+u*m*1.3;if(via(x1,z1)>-.3&&!(pasoDeRuta(x1,z1,atan2(u,-v),true)<-.5)||ajena(X,Z))continue
    poner('cono',X,Z,(h%628)/100,{desnivel})
   }
  }

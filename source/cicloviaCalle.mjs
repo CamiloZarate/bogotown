@@ -270,21 +270,24 @@ for(const [k,q] of GENTE.entries()){
   const P=(j,i)=>{const [u,v,w]=f(j,i);return V(x+u*rx,y+v*ry,z+w*rz)},Nn=(j,i)=>{const e=-PI/2+j/M*PI,a=i/N*2*PI,[u,v,w]=f(j,i);return V((cos(e)*sin(a)+u*abs(u)**5*2)/rx,(sin(e)+v*abs(v)**5*2)/ry,(cos(e)*cos(a)+w*abs(w)**5*2)/rz).normalize()}
   for(let j=0;j<M;j++)for(let i=0;i<N;i++){const c=f(j+.5,i+.5);cuad(b,uvColor(colorEn(...c)),P(j,i),P(j,i+1),P(j+1,i+1),P(j+1,i),[Nn(j,i),Nn(j,i+1),Nn(j+1,i+1),Nn(j+1,i)])}
  }
- // Cráneo con pelo: vértices de la cabeza por encima de las cejas, para que nada se salga.
+ // Cráneo: elipsoide medido en las sienes y la frente. Moña, copete o cachucha que se salgan se recogen debajo del casco.
  const alto=av.medidas.coronilla,ojos=av.medidas.ojos,craneo=[]
- for(const i of new Set(todo)){if(importa(i)!==8)continue;const p=new T.Vector3().fromBufferAttribute(at.position,i);if(p.y>ojos-.02)craneo.push(p)}
- let x0=9,x1=-9,z0=9,z1=-9,y1=-9;for(const p of craneo)if(p.y<ojos+.09){x0=min(x0,p.x);x1=max(x1,p.x);z0=min(z0,p.z);z1=max(z1,p.z)}for(const p of craneo)y1=max(y1,p.y)
- const cx=(x0+x1)/2,cz=(z0+z1)/2,cy=ojos+.035
+ for(const i of new Set(todo))if(importa(i)===8)craneo.push(new T.Vector3().fromBufferAttribute(at.position,i))
+ let x0=9,x1=-9,frente=-9;for(const p of craneo){if(p.y>ojos+.04&&p.y<ojos+.09){x0=min(x0,p.x);x1=max(x1,p.x)}if(abs(p.x)<.02&&p.y>ojos+.005&&p.y<ojos+.025)frente=max(frente,p.z)}
+ const rx=max(.074,min(.084,(x1-x0)/2)),rz=rx*1.25,ry=rx*1.3,cx=(x0+x1)/2,cy=ojos+.035,cz=frente-rz+.006
+ const radio=d=>1/hypot(d.x/rx,d.y/ry,d.z/rz)
  const domo=(aire,borde,colorEn,N=20,M=7)=>{
-  // Radio en cada dirección: lo que ocupe la cabeza ahí, más el aire, suavizado.
-  const R=[],dirs=[]
-  for(let j=0;j<=M;j++){R.push([]);dirs.push([]);for(let i=0;i<N;i++){
-   const a=i/N*2*PI,s=sin(a),z=cos(a),baja=borde(z),e=baja+(PI/2-baja)*j/M,d=V(s*cos(e),sin(e),z*cos(e));dirs[j].push(d)
-   let r=.075;for(const p of craneo){const u=p.x-cx,v=p.y-cy,t=p.z-cz,l=hypot(u,v,t);if((u*d.x+v*d.y+t*d.z)/l>.94)r=max(r,l*(.25+.75*(u*d.x+v*d.y+t*d.z)/l))}
-   R[j].push(min(r,.15))
+  const dirs=[],Q=[]
+  for(let j=0;j<=M;j++){dirs.push([]);Q.push([]);for(let i=0;i<N;i++){
+   const a=i/N*2*PI,z=cos(a),baja=borde(z),e=baja+(PI/2-baja)*j/M,d=V(sin(a)*cos(e),sin(e),z*cos(e)),r=radio(d)+aire*(1+.35*sin(e))
+   dirs[j].push(d);Q[j].push(V(cx+d.x*r,cy+d.y*r,cz+d.z*r))
   }}
-  for(let v=0;v<3;v++)for(let j=0;j<=M;j++){const c=R[j].slice();for(let i=0;i<N;i++)R[j][i]=max(c[i]*.97,(c[i]*2+c[(i+1)%N]+c[(i+N-1)%N]+(R[max(0,j-1)][i])+(R[min(M,j+1)][i]))/6)}
-  const Q=dirs.map((f,j)=>f.map((d,i)=>V(cx+d.x*(R[j][i]+aire),cy+d.y*(R[j][i]+aire*1.3),cz+d.z*(R[j][i]+aire*1.15))))
+  for(let i=base;i<base+nuevo.size;i++){
+   if(![0,1,2,3].some(e=>malla.hueso[i*4+e]===cab&&malla.peso[i*4+e]>120))continue
+   const p=AB.set(malla.posicion[i*3]-cx,malla.posicion[i*3+1]-cy,malla.posicion[i*3+2]-cz),l=p.length(),d=p.clone().divideScalar(l||1),e=Math.asin(d.y),z=d.z/(hypot(d.x,d.z)||1)
+   if(e<borde(z)-.12)continue
+   const tope=radio(d)+aire-.007;if(l>tope)for(let c=0;c<3;c++)malla.posicion[i*3+c]=[cx,cy,cz][c]+d.getComponent(c)*tope
+  }
   const N3=Q.map((f,j)=>f.map((p,i)=>{const a=Q[j][(i+1)%N].clone().sub(Q[j][(i+N-1)%N]),b=Q[min(M,j+1)][i].clone().sub(Q[max(0,j-1)][i]);const n=a.cross(b);return n.lengthSq()<1e-12?V(0,1,0):n.normalize().multiplyScalar(n.dot(dirs[j][i])<0?-1:1)}))
   for(const n of N3[M])n.set(0,1,0)
   for(let j=0;j<M;j++)for(let i=0;i<N;i++){const i2=(i+1)%N;cuad(cab,uvColor(colorEn(i/N,(j+.5)/M)),Q[j][i],Q[j][i2],Q[j+1][i2],Q[j+1][i],[N3[j][i],N3[j][i2],N3[j+1][i2],N3[j+1][i]])}
@@ -296,19 +299,19 @@ for(const [k,q] of GENTE.entries()){
  }
  if(q.casco){
   // Casco rojo y negro con ventilaciones en franjas y visera corta; correa bajo la mandíbula.
-  const d=domo(.021,z=>z>0?.30-.02*z:.30+.52*z*(1),(u,v)=>v<.16?0x17181b:v<.86&&floor(u*20)%4===1?0x17181b:0xc9222b)
+  const d=domo(.022,z=>z>0?.26:.26+.62*z,(u,v)=>v<.16?0x17181b:v<.86&&floor(u*20)%4===1?0x17181b:0xc9222b)
   visera(d,.045,.004,0x17181b)
  }
  if(q.gorra!==undefined){
-  const d=domo(.008,z=>.16+.05*z,()=>q.gorra,18,6)
+  const d=domo(.011,z=>.13+.05*z,()=>q.gorra,18,6)
   if(q.gorra!==0xeeeeea)visera(d,.088,.022,q.gorra)
  }
  if(q.morral){
   // Morral rojo con banda reflectiva, detrás de los hombros, y el radio en el tirante.
-  let atras=9;for(let i=0;i<at.position.count;i++){const y=at.position.getY(i);if(abs(at.position.getX(i))<.12&&y>esc.hombro.y-.3&&y<esc.hombro.y)atras=min(atras,at.position.getZ(i))}
-  const y=esc.hombro.y-.16;bulto(pecho,0,y,atras-.045,.125,.19,.075,(u,v,w)=>w>.05?0x17181b:abs(v+.2)<.09?0xb9bdbd:abs(v-.42)<.05||abs(u)>.93?0x17181b:0xb42025)
-  let frente=-9;for(let i=0;i<at.position.count;i++){const v=at.position.getY(i);if(abs(at.position.getX(i)-.088)<.02&&abs(v-esc.hombro.y+.06)<.04)frente=max(frente,at.position.getZ(i))}
-  caja(pecho,0x17181b,.088,esc.hombro.y-.06,frente+.014,.045,.075,.03)
+  let atras=9;for(let i=0;i<at.position.count;i++){const y=at.position.getY(i);if(abs(at.position.getX(i))<.1&&y>esc.hombro.y-.32&&y<esc.hombro.y-.12)atras=min(atras,at.position.getZ(i))}
+  const y=esc.hombro.y-.16;bulto(pecho,0,y,atras-.035,.125,.19,.075,(u,v,w)=>w>.05?0x17181b:abs(v+.2)<.09?0xb9bdbd:abs(v-.42)<.05||abs(u)>.93?0x17181b:0xb42025)
+  let pecho0=-9;for(let i=0;i<at.position.count;i++){const v=at.position.getY(i);if(abs(at.position.getX(i)-.088)<.02&&abs(v-esc.hombro.y+.06)<.04)pecho0=max(pecho0,at.position.getZ(i))}
+  caja(pecho,0x17181b,.088,esc.hombro.y-.06,pecho0+.014,.045,.075,.03)
  }
  if(q.ropa==='guardian'||q.ropa==='servidor'){
   // Paleta octogonal: SIGA por un lado y PARE por el otro, con mango.
