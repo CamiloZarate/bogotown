@@ -26,7 +26,7 @@ function puntos(k){
  return {m,h,B,eT,eD,s,d,S,D}
 }
 function rueda(t,k,cual){
- const {m,eT,eD}=puntos(k),R=m.R,g=m.goma,n=cual?m.radios[1]:m.radios[0],chica=R<.3
+ const {m,eT,eD}=puntos(k),R=m.R,g=m.goma,n=(cual?m.radios[1]:m.radios[0])*(t.medio?.5:1),chica=R<.3
  t.parte=cual?TRAS:DEL;t.desde=cual?eT:eD
  const L=chica?24:28,flanco=k==='urbana'?0xb99a70:GOMA
  // Goma: banda, flanco y borde que entra en el aro.
@@ -48,7 +48,7 @@ function rueda(t,k,cual){
  // Radios cruzados: prismas de tres caras, afinados.
  t.tinta(k==='ruta'?0x2a2b2e:0xc3c7ca,.32,.75)
  for(let i=0;i<n;i++){
-  const lado=i%2?1:-1,a=(i+.5)/n*2*PI,b=a+(i%4<2?1:-1)*(k==='ruta'&&!cual?0:.95)
+  const lado=i%2?1:-1,a=(i+.5)/n*2*PI,b=a+((t.medio?i%2:i%4<2)?1:-1)*(k==='ruta'&&!cual?0:.95)
   // Cada radio es una cinta por sus dos caras: de lado se ve igual que uno redondo.
   const A=[lado*mw,cos(b)*al*.86,sin(b)*al*.86],Z=[lado*w*.25,cos(a)*base,sin(a)*base],q=(p,k)=>[p[0],p[1]-sin(a)*k*.0011,p[2]+cos(a)*k*.0011]
   t.piel([[q(A,1),q(A,-1)],[q(Z,1),q(Z,-1)]],{cerrado:false,doble:true})
@@ -120,7 +120,7 @@ function sillin(t,k,c,ang=0){
  // Rieles y abrazadera.
  t.tinta(ACERO,.3,.9).ambos(()=>t.tubo([[.01,c[1]-.016*g,c[2]-L*.55],[.021,c[1]-.04*g,c[2]-L*.2],[.021,c[1]-.041*g,c[2]+L*.08],[W*.55,c[1]-.02*g,c[2]+L*.27]],.0036,3,{tapas:[0,0]}))
 }
-const cable=(t,p,n=2,r=.0024,c=0x101011)=>t.tinta(c,.5).tubo(curva(p,min(n,2)),r,3,{tapas:[0,0],quiebre:180})
+const cable=(t,p,n=2,r=.0024,c=0x101011)=>t.medio||t.tinta(c,.5).tubo(curva(p,min(n,2)),r,3,{tapas:[0,0],quiebre:180})
 export function bici(k){
  const t=new Taller(),{m,h,B,eT,eD,s,d,S,D}=puntos(k),R=m.R,chica=R<.3,an={}
  rueda(t,k,1);rueda(t,k,0);bielas(t,k);t.parte=FIJO

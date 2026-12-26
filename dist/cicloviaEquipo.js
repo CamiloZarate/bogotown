@@ -8,7 +8,7 @@ export async function traerEquipo(){
  const d=await r.arrayBuffer()
  return new Uint8Array(d)[0]===31?new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():d
 }
-// datos: el archivo ya descomprimido. T: Three. Devuelve {piezas:{nombre:{geometria,lejana,anclas}}}; las partes sueltas
+// datos: el archivo ya descomprimido. T: Three. Devuelve {piezas:{nombre:{geometria,media,lejana,anclas}}}; las partes sueltas
 // ('ruta.cuadro', 'ruta.rueda', 'ruta.bielas') se arman sólo si alguien las pide.
 export function abrirEquipo(datos,T){
  const largo=new DataView(datos).getUint32(0,true),q=JSON.parse(new TextDecoder().decode(new Uint8Array(datos,4,largo))),{n,ni,escala}=q
@@ -39,8 +39,8 @@ export function abrirEquipo(datos,T){
   return g
  }
  const guardar=(nombre,p,solo)=>{
-  let g,h
-  piezas[nombre]={anclas:p.anclas,get geometria(){return g??=armar(p.cerca,p.anclas,solo)},get lejana(){return h??=p.lejos?armar(p.lejos,p.anclas,solo):this.geometria}}
+  let g,m,h
+  piezas[nombre]={anclas:p.anclas,get geometria(){return g??=armar(p.cerca,p.anclas,solo)},get media(){return m??=armar(p.medio,p.anclas,solo)},get lejana(){return h??=p.lejos?armar(p.lejos,p.anclas,solo):this.geometria}}
  }
  for(const [k,p] of Object.entries(q.piezas)){
   guardar(k,p)

@@ -10,6 +10,7 @@ export const entre=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t)
 const lineal=c=>{c/=255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4}
 // Curva suave que pasa por los puntos; cada tramo se parte en n.
 export function curva(p,n=4){
+ if(Taller.medio)n=n>2?2:1
  const s=[]
  for(let i=0;i<p.length-1;i++){
   const a=p[max(0,i-1)],b=p[i],c=p[i+1],d=p[min(p.length-1,i+2)]
@@ -21,7 +22,8 @@ export function curva(p,n=4){
  s.push(p.at(-1));return s
 }
 export class Taller{
- constructor(){this.caras=[];this.parte=0;this.desde=[0,0,0];this.espejo=false;this.tinta(0x808080)}
+ // medio: la misma pieza con menos lados y sin lo que no se ve a unos metros.
+ constructor(medio=Taller.medio){this.medio=medio;this.caras=[];this.parte=0;this.desde=[0,0,0];this.espejo=false;this.tinta(0x808080)}
  // Material de lo que sigue: color, rugosidad, metal y las máscaras de las dos pinturas.
  tinta(color,rug=.5,metal=0,uno=0,dos=0){
   this.mat={c:[color>>16&255,color>>8&255,color&255].map(lineal),a:[uno,rug,metal,dos]};return this
@@ -30,6 +32,7 @@ export class Taller{
  ambos(fn){fn(1);this.espejo=!this.espejo;fn(-1);this.espejo=!this.espejo;return this}
  // Pasa los triángulos de una pieza (terceras de puntos) con sus normales suaves hasta el ángulo de quiebre.
  pieza(tri,quiebre=40,matiz){
+  if(this.medio){const L=[0,1,2].map(i=>{let a=9,b=-9;for(const t of tri)for(const p of t){a=min(a,p[i]);b=max(b,p[i])}return b-a}).sort((a,b)=>b-a);if(L[0]<.045||(L[0]<.07&&L[1]<.02))return this}
   const k=p=>round(p[0]*2e5)+','+round(p[1]*2e5)+','+round(p[2]*2e5),de=new Map(),limite=cos(quiebre*PI/180)
   const util=[]
   for(let t of tri){
@@ -64,6 +67,7 @@ export class Taller{
  }
  // Tubo por puntos. r: número, lista por punto, o pares [a lo largo de ref, al través].
  tubo(p,r,lados=6,{tapas=[1,1],ref=[1,0,0],quiebre=lados===4?50:360/lados+14,giro=0,matiz}={}){
+  if(this.medio){if(lados>4){lados=lados>6?5:4;quiebre=100}if(tapas[0]&&tapas[1])tapas=[0,lados>4||giro?1:0]}
   const an=[];let nv=ref
   for(let i=0;i<p.length;i++){
    const t=unir(resta(p[min(p.length-1,i+1)],p[max(0,i-1)]))
@@ -76,11 +80,13 @@ export class Taller{
  }
  // Sólido de revolución alrededor de x. Perfil [radio,x]: avanzando hacia +x la cara queda hacia afuera.
  torno(perfil,lados,{centro=[0,0,0],arco=[0,2*PI],quiebre=35,doble=false,matiz}={}){
+  if(this.medio)lados=max(6,round(lados*.66))
   const lleno=arco[1]-arco[0]>2*PI-1e-6,n=lleno?lados:lados+1
   return this.piel(perfil.map(([r,x])=>Array.from({length:n},(_,j)=>{const a=arco[0]+(arco[1]-arco[0])*j/lados;return [centro[0]+x,centro[1]+r*cos(a),centro[2]+r*sin(a)]})),{cerrado:lleno,quiebre,doble,matiz})
  }
  // Caja con centro, medidas y giro alrededor de x (a) y chaflán en los cantos largos de z.
  caja([x,y,z],[w,h,d],a=0,bisel=0){
+  if(this.medio)bisel=0
   const c=cos(a),s=sin(a),g=([X,Y,Z])=>[x+X,y+Y*c-Z*s,z+Y*s+Z*c];w/=2;h/=2;d/=2;const b=min(bisel,w,h)
   const r=b?[[w,-h+b],[w,h-b],[w-b,h],[-w+b,h],[-w,h-b],[-w,-h+b],[-w+b,-h],[w-b,-h]]:[[w,-h],[w,h],[-w,h],[-w,-h]]
   return this.piel([d,-d].map(q=>r.map(([X,Y])=>g([X,Y,q])).reverse()),{tapas:[1,1],quiebre:30})
