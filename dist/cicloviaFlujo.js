@@ -560,6 +560,10 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   let v=q._v,e=q._e,S=e>0?h.b:h.a,fila=99,antes=0;const otra=b!==null
   if(otra){v=b.v;e=b.dir;S=b.s;for(let k=0;k<v.hitos.length;k++)if(v.hitos[k].n===h.n)S=e>0?v.hitos[k].b:v.hitos[k].a}
   const yo=otra?-99:(q._s-S)*e
+  // Si el cruce siguiente está cerca, entre los dos cabe un número de personas: no se entra cuando ya está completo.
+  if(!otra){const z=v.hitos[q._h+e],L=z?(e>0?z.a-S:S-z.b):99
+   if(L<34){let n=0;for(let j=0;j<F.n;j++){const o=A[j];if(o.vivo&&o._v===v&&o._e===e&&o._g===0){const d=(o._s-S)*e;if(d<L&&d>yo+.1&&d>-40)n+=o._f<3?1:.45}}
+    if(n>=max(1,(anchoDe(v,S,e)/1.15|0)*max(0,L-1)/2.6))return true}}
   for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==v||o._e!==e||o._g===2||o.v>.7||o._pa===2||abs(o._u-q._u)>q._r+o._r+.2)continue
    const d=(o._s-S)*e-o._hl;if(d>-(otra?14:4)&&d<fila)fila=d}
   if(fila>26)return false
@@ -674,7 +678,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     if(quiere&&(q._u>.85||q.quieto>8)){
      q._ga=fin&&falta<1.6;if(q._ga&&!q.gesto&&q._can>1)q.gesto=q._i&1?'descansa':'toma'
      const b=v.vuelta;b.v=v;b.s=q._s;b.dir=-e;b.a=atan2(-tx,tz)
-     if(solo(q)&&hayCampo(q,va?.4:q._can>12?.55:1)){curva(q,b);q._g=2;q._sP=q._s;q.gesto='';q._go=v;q._vu=null;q._sal=-1;q._can=0}else if(q._ga||va)q._can+=dt
+     if(solo(q)&&hayCampo(q,va?.65:q._can>12?.8:1)){curva(q,b);q._g=2;q._sP=q._s;q.gesto='';q._go=v;q._vu=null;q._sal=-1;q._can=0}else if(q._ga||va)q._can+=dt
     }
    }
   }
