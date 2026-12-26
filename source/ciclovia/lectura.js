@@ -43,10 +43,11 @@ lineas.forEach((l,n)=>{for(let k=1;k<l.s.length;k++){
  }
 }})
 const activas=new Uint8Array(lineas.length).fill(1)
-let version=0
-// Hora de Bogotá en decimales: deja sólo los tramos abiertos a esa hora. Sin hora, todos.
+// Hora de Bogotá en decimales: deja sólo los tramos abiertos a esa hora. Sin hora, todos. Dice si cambió alguna línea.
 export function activar(hora=null){
- lineas.forEach((l,n)=>{const [a,b]=l.tramo.horario,v=hora==null||hora>=a&&hora<b?1:0;if(v!==activas[n]){activas[n]=v;version++}})
+ let cambio=false
+ for(let n=0;n<lineas.length;n++){const [a,b]=lineas[n].tramo.horario,v=hora==null||hora>=a&&hora<b?1:0;if(v!==activas[n]){activas[n]=v;cambio=true}}
+ return cambio
 }
 const enPaso=(l,s)=>{for(const c of l.cruces)if(c.principal&&abs(s-c.s)<c.ancho*.5)return true;return false}
 const aOtroNivel=(l,s)=>{for(let k=0;k<l.pasa.length;k+=2)if(s>l.pasa[k]&&s<l.pasa[k+1])return true;return false}

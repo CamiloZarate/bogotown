@@ -47,6 +47,34 @@ function esquinas(P){
  R.push(P.at(-1))
  return R
 }
+// TransMilenio sigue rodando: ni la franja ni su borde pisan su losa. En cada metro se mide cuánto hay libre a cada lado
+// y la franja se centra en lo que queda. La erosión y el promedio usan la misma ventana, así que nunca se pasa de lo
+// medido. Donde un carril atraviesa la línea no se angosta: es un cruce con paso, y `S.cruzaTM` guarda sus extremos.
+const holgura=.55,ventana=8
+const enTM=(x,z,a,y,r)=>y>2?false:y<-.5?[[0,0],[r,0],[-r,0],[0,r],[0,-r]].some(([u,v])=>pasoDeRuta(x+u,z+v,a,true)<-.065):invasionTM(x,z,r)
+function apartarTM(S){
+ const n=S.length,s=medir(S),dir=S.map((_,k)=>{const [a,b]=S[max(0,k-1)],[c,d]=S[min(n-1,k+1)],l=hypot(c-a,d-b)||1;return [(c-a)/l,(d-b)/l]})
+ const libre=(k,lado)=>{const [x,z,w,y]=S[k],[u,v]=dir[k];for(let d=0;d<=w+.01;d+=.1)if(enTM(x-v*d*lado,z+u*d*lado,atan2(u,-v),y,holgura))return d-.1;return w}
+ const I=S.map((_,k)=>libre(k,-1)),D=S.map((_,k)=>libre(k,1)),cruza=[]
+ for(let k=0;k<n;k++)if(I[k]<0||D[k]<0){
+  let a=k,b=k;while(b<n-1&&(I[b+1]<0||D[b+1]<0))b++
+  const fin=b,toca=j=>I[j]<S[j][2]-.01||D[j]<S[j][2]-.01
+  while(a>0&&toca(a-1)&&s[k]-s[a-1]<14)a--
+  while(b<n-1&&toca(b+1)&&s[b+1]-s[fin]<14)b++
+  cruza.push([s[a],s[b]]);for(let j=a;j<=b;j++)I[j]=D[j]=S[j][2]
+  k=b
+ }
+ if(I.some((v,k)=>v<S[k][2]-.01)||D.some((v,k)=>v<S[k][2]-.01)){
+  const suave=A=>{
+   const corre=(f)=>S.map((_,k)=>{let a=k,b=k;while(a>0&&s[k]-s[a-1]<=ventana)a--;while(b<n-1&&s[b+1]-s[k]<=ventana)b++;return f(a,b)})
+   const E=corre((a,b)=>{let m=1e9;for(let j=a;j<=b;j++)m=min(m,A[j]);return m})
+   return corre((a,b)=>{let m=0;for(let j=a;j<=b;j++)m+=E[j];return m/(b-a+1)})
+  }
+  const i=suave(I),d=suave(D)
+  S.forEach((p,k)=>{if(i[k]>p[2]-.02&&d[k]>p[2]-.02)return;const c=(d[k]-i[k])/2,[u,v]=dir[k];p[0]-=v*c;p[1]+=u*c;p[2]=(i[k]+d[k])/2})
+ }
+ S.cruzaTM=cruza
+}
 // Puntos cada metro con ancho y desnivel (la rampa se sigue de a poco, como el jugador); luego se quitan los que
 // caen en línea recta.
 // Corre la línea hacia un lado (positivo, a la derecha) y la angosta entre dos puntos del mapa, con 8 m de transición.
@@ -79,16 +107,18 @@ async function levantar(P){
   if(![x,z,h].every(Number.isFinite))throw Error('Punto roto a los '+s+' m: '+[x,z,h,P[i-1],P[i]])
   S.push([x,z,min(P[i-1][2]??3.6,P[i][2]??3.6),h])
  }
+ apartarTM(S)
  const guarda=new Uint8Array(S.length);guarda[0]=guarda[S.length-1]=1
  const partir=(a,b)=>{
   if(b-a<2)return
   const [x,z,w,y]=S[a],[X,Z,W,Y]=S[b],l=hypot(X-x,Z-z)||1e-9;let peor=0,q=-1
-  for(let k=a+1;k<b;k++){const p=S[k],t=((p[0]-x)*(X-x)+(p[1]-z)*(Z-z))/(l*l),e=max(hypot(p[0]-x-(X-x)*t,p[1]-z-(Z-z)*t)/.12,abs(p[2]-w-(W-w)*t)/.35,abs(p[3]-y-(Y-y)*t)/.09);if(e>peor){peor=e;q=k}}
+  for(let k=a+1;k<b;k++){const p=S[k],t=((p[0]-x)*(X-x)+(p[1]-z)*(Z-z))/(l*l),e=max(hypot(p[0]-x-(X-x)*t,p[1]-z-(Z-z)*t)/.12,abs(p[2]-w-(W-w)*t)/.08,abs(p[3]-y-(Y-y)*t)/.09);if(e>peor){peor=e;q=k}}
   if(!(peor<=1)){if(q<0)throw Error('Punto sin número')
    guarda[q]=1;partir(a,q);partir(q,b)}
  }
  partir(0,S.length-1)
- return S.filter((_,k)=>guarda[k])
+ const R=S.filter((_,k)=>guarda[k]);R.cruzaTM=S.cruzaTM
+ return R
 }
 // Calles que tocan o atraviesan la línea. Con semáforo de la red oficial cruzan carros con paso controlado; el
 // resto es bocacalle cerrada con valla. A otro nivel (puente o deprimido) no hay cruce: queda en `pasa`.
@@ -116,16 +146,12 @@ function cruces(P){
   }
  }
  // TransMilenio no está en la red de calles: su calzada a ras también es cruce con paso.
- for(let s=0,desde=null;s<=sl.at(-1)+1;s+=1){
-  const [x,z,u,v]=enLinea(P,sl,s),k=max(1,sl.findIndex(q=>q>=s)),dentro=s<=sl.at(-1)&&abs(P[k][3])<.5&&invasionTM(x,z,.2)
-  if(dentro)desde??=s
-  else if(desde!=null){const m=(desde+s)/2;if(s-desde>2)H.push({s:m,x,z,m:(s-desde)/2+1,n:'TransMilenio',c:3,sale:3,aparte:false});desde=null}
- }
+ for(const [a,b] of P.cruzaTM){const m=(a+b)/2,[x,z]=enLinea(P,sl,m);if(b-a>1)H.push({s:m,x,z,m:(b-a)/2+1,n:'TransMilenio',c:3,sale:3,aparte:false})}
  H.sort((a,b)=>a.s-b.s)
  const G=[]
  for(const h of H){
-  const g=G.at(-1)
-  if(g&&g.aparte===h.aparte&&(h.s-h.m<g.s1+3||h.n===g.n[0].n&&h.s-g.s1<26)){g.s0=min(g.s0,h.s-h.m);g.s1=max(g.s1,h.s+h.m);g.n.push(h)}
+  const g=G.findLast(g=>g.aparte===h.aparte)
+  if(g&&(h.s-h.m<g.s1+3||g.n.some(q=>q.n===h.n)&&h.s-h.m-g.s1<(h.c===3?12:22))){g.s0=min(g.s0,h.s-h.m);g.s1=max(g.s1,h.s+h.m);g.n.push(h)}
   else G.push({s0:h.s-h.m,s1:h.s+h.m,n:[h],aparte:h.aparte})
  }
  const R=[]
