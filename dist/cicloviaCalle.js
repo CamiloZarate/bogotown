@@ -16,7 +16,7 @@ const {abs,atan2,ceil,cos,floor,hypot,max,min,round,sin,PI}=Math
 export const TURNO={TRM01:[20,26,5],TRM02:[17,6,5],TRM03:[15,0,2],TRM04:[18,2,2],TRM05:[16,2,2],TRM06:[19,6,6],TRM07:[19,5,6],TRM08:[20,5,5],
  TRM09:[17,7,5],TRM10:[18,7,3],TRM11:[12,0,0],TRM12:[15,3,8],TRM13:[18,14,5],TRM14:[15,9,0],TRM15:[12,0,3],TRM16:[21,0,2]}
 // Metros entre conos, entre avisos, entre grupos de puestos; largo del pedazo que se arma de una vez.
-const CONO=9.3,AVISO=112,GRUPO=300,PEDAZO=48
+const CONO=9.3,AVISO=112,GRUPO=420,PEDAZO=48
 // Puntos fijos de RecreoVía junto a la ruta: x, z, rumbo hacia el que mira la tarima y tramo.
 export const RECREOVIA=[[1397.5,6002,-1.18,'TRM08'],[112,480,-PI/2,'TRM03']]
 const hash=(...n)=>{let h=0x9e3779b1;for(const v of n){h=Math.imul(h^(round(v*10)|0),0x85ebca6b);h^=h>>>13}h=Math.imul(h,0xc2b2ae35);return (h^h>>>16)>>>0}
@@ -69,31 +69,52 @@ function franja(x,z,nx,nz,e,tope=12){
 }
 // ---------------------------------------------------------------------------
 /** Lo que va en un pedazo [s0,s1) de una línea. Devuelve null si el sitio todavía no está cargado. */
-export function planear(l,s0,s1,altura,{telefono=false}={}){
+export function planear(l,s0,s1,otras){const g=planeo(l,s0,s1,otras);for(;;){const r=g.next();if(r.done)return r.value}}
+// Lo mismo en turnos cortos: cada `next` es a lo sumo una bocacalle, media raya de cruce o un sitio de puesto.
+export function* planeo(l,s0,s1,otras=[]){
  const cosas=[],gente=[],cerradas=[],solidos=[],cruces=l.cruces??[],n=medida(l).at(-1),q={x:0,z:0,u:0,v:0,ancho:0,desnivel:0}
  for(const s of [s0,(s0+s1)/2,min(n,s1)]){punto(l,s,q);if(bloqueo(q.x,q.z,1.5,null,false)===2)return null}
  const clave=texto(String(l.id??''))+round(l.p[0]),turno=TURNO[l.tramo?.id]??TURNO['TRM'+String(l.tramo?.id??'').padStart(2,'0')]??[17,6,4]
  const poner=(que,x,z,a,extra)=>cosas.push({que,x,z,a,...extra})
  const mios=grupos(l),libre=(s,margen=0)=>!mios.some(g=>s>g.desde-RETIRO-margen&&s<g.hasta+RETIRO+margen)&&!cruces.some(c=>abs(c.s-s)<(c.ancho||8)/2+margen)
+ // Donde dos ramales se juntan, lo de uno no puede quedar en el carril del otro.
+ const ajena=(x,z)=>otras.some(o=>{
+  if(o===l)return false
+  const p=o.p;for(let i=2;i<p.length;i+=2){
+   const a=p[i-2],b=p[i-1],dx=p[i]-a,dz=p[i+1]-b,r=(o.anchos?.[i>>1]??o.ancho??4)+.3
+   if(x<min(a,p[i])-r||x>max(a,p[i])+r||z<min(b,p[i+1])-r||z>max(b,p[i+1])+r)continue
+   const t=max(0,min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));if(hypot(x-a-dx*t,z-b-dz*t)<r)return true
+  }
+  return false
+ })
  // Conos sobre el eje, separando los sentidos, y cada tanto una valla de aviso en la misma fila.
  const cada=(l.ancho||4)<3.4?CONO*2:CONO
  for(let i=ceil(s0/cada);i*cada<s1;i++){
   const s=i*cada;if(s<4||s>n-4||!libre(s,4))continue
   punto(l,s,q);const h=hash(clave,i),a=atan2(q.u,-q.v),desnivel=q.desnivel
-  if(q.ancho<2)continue
+  if(q.ancho<2.6)orillar(s,q,h)
+  if(q.ancho<2||ajena(q.x,q.z))continue
   if(i%round(AVISO/cada)===3){
    const k=[0,1,0,2][floor(i/round(AVISO/cada))&3]
    poner('valla'+k,q.x,q.z,a+(h%9-4)*.012,{desnivel});solidos.push(capsula(q.x,q.z,a,.55,.12))
   }else poner('cono',q.x+((h>>>4)%9-4)*.012,q.z+((h>>>8)%9-4)*.012,(h%628)/100,{desnivel})
  }
+ // Donde se cierra un solo carril (el deprimido de la 26, junto a TransMilenio), los conos van por el lado abierto.
+ function orillar(s,{x,z,u,v,ancho,desnivel},h){
+  for(const m of [1,-1]){
+   const X=x-v*m*(ancho+.3),Z=z+u*m*(ancho+.3)
+   const x1=X-v*m*1.3,z1=Z+u*m*1.3;if(via(x1,z1)>-.3&&!(pasoDeRuta(x1,z1,atan2(u,-v),true)<-.5)||ajena(X,Z))continue
+   poner('cono',X,Z,(h%628)/100,{desnivel})
+  }
+ }
  for(const c of cruces){
   if(c.s<s0||c.s>=s1)continue
   punto(l,c.s,q)
   const u=q.u,v=q.v,a=atan2(u,-v),ancho=c.ancho||8,h=hash(clave,c.s,7),lados=c.lados??3,semi=q.ancho
-  if(!c.principal){const x=q.x,z=q.z;for(const lado of [1,-1])if(lados&(lado>0?1:2))bocacalle(c,x,z,u,v,ancho,lado,h,semi)}
+  if(!c.principal){const x=q.x,z=q.z;for(const lado of [1,-1])if(lados&(lado>0?1:2)){yield;bocacalle(c,x,z,u,v,ancho,lado,h,semi)}}
  }
-for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,hash(clave,g.c.s,7))
- puestos()
+ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)for(const d of [-1,1]){yield;cruce(g,d,hash(clave,g.c.s,7))}
+ yield* puestos()
  for(const [x,z,a,tramo] of RECREOVIA){
   if(l.tramo?.id!==tramo)continue
   // Cada tarima es del pedazo de calle más cercano.
@@ -118,7 +139,7 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
    if(d===null)continue
    const f=franja(X,Z,nx,nz,d);e=d;doble=f[2];hasta=f[1];break
   }
-  if(e===null)return
+  if(e===null)e=semi+.6
   // En el separador, a la mitad; en una calle, detrás de la cebra.
   for(const D of doble?[e+min(1.2,(hasta-e)/2)]:[e+7.2,e+5.4,e+3.4]){
    const X=x+nx*D,Z=z+nz*D
@@ -128,19 +149,43 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
    let A=t0,B=t0;const tope=ancho/2+11
    while(A>-tope&&via(X+u*(A-.3),Z+v*(A-.3))<-.02)A-=.3
    while(B<tope&&via(X+u*(B+.3),Z+v*(B+.3))<-.02)B+=.3
-   if(B-A<2.2||B-A>26)return
-   cerrar(X,Z,u,v,A,B,nx,nz,c,h,doble)
+   if(B-A<2||B-A>26||pisa(X+u*A,Z+v*A,X+u*B,Z+v*B,c.s))continue
+   cerrar([[X+u*A,Z+v*A],[X+u*B,Z+v*B]],B-A,nx,nz,c,h,!doble)
    return
   }
- }
- function cerrar(X,Z,u,v,A,B,nx,nz,c,h,doble){
-  // Mirando hacia quien llega por la calle.
-  const mira=atan2(nx,-nz),L=B-A,puestos=[],nv=L>9?2:1
-  const m=max(2,round((L-1)/2.9)),medio=m/2
-  for(let i=0;i<=m;i++){
-   const t=A+.45+(L-.9)*i/m,valla=nv===2?i===floor(m/3)||i===ceil(m*2/3):i===round(medio)
-   puestos.push([X+u*t,Z+v*t,valla])
+  // Si llega tan sesgada o tan ancha que ahí no cabe, sobre la boca: una hilera que sigue el borde de la ruta.
+  let hilera=[],L=0
+  const listo=()=>{if(L>1.6)cerrar(hilera,L,nx,nz,c,h,false);hilera=[];L=0}
+  for(let k=-ancho/2-4;k<=ancho/2+4;k+=.6){
+   const s=c.s+k;if(s<0||s>n)continue
+   punto(l,s,q);const d=(q.ancho+.75)*lado,X=q.x-q.v*d,Z=q.z+q.u*d
+   if(via(X,Z)>-.02){listo();continue}
+   const p=hilera.at(-1),t=p?hypot(X-p[0],Z-p[1]):0
+   if(p&&t<.25)continue
+   hilera.push([X,Z]);L+=t
   }
+  listo()
+ }
+ // ¿La valla caería sobre la ruta? (donde la calle llega de lado y la línea dobla)
+ function pisa(x,z,X,Z,s){
+  for(let k=-45;k<=45;k+=3){
+   if(s+k<0||s+k>n)continue
+   punto(l,s+k,q);const t=max(0,min(1,((q.x-x)*(X-x)+(q.z-z)*(Z-z))/((X-x)**2+(Z-z)**2)))
+   if(hypot(q.x-x-(X-x)*t,q.z-z-(Z-z)*t)<q.ancho+.25)return true
+  }
+  return false
+ }
+ // Puestos de la hilera cada 2,9 m, con una o dos vallas; entre uno y otro, doble cinta. Mira a quien llega por la calle.
+ function cerrar(camino,L,nx,nz,c,h,cuidada){
+  const mira=atan2(nx,-nz),nv=L>9?2:1,m=max(2,round((L-1)/2.9)),puestos=[]
+  let k=1,hecho=0,largo=hypot(camino[1][0]-camino[0][0],camino[1][1]-camino[0][1])
+  for(let i=0;i<=m;i++){
+   const t=min(.45,L*.15)+(L-2*min(.45,L*.15))*i/m
+   while(hecho+largo<t&&k<camino.length-1){hecho+=largo;k++;largo=hypot(camino[k][0]-camino[k-1][0],camino[k][1]-camino[k-1][1])}
+   const f=min(1,(t-hecho)/(largo||1)),[a,b]=camino[k-1],[d,e]=camino[k],valla=L>3.4&&(nv===2?i===floor(m/3)||i===ceil(m*2/3):i===round(m/2))
+   puestos.push([a+(d-a)*f,b+(e-b)*f,valla])
+  }
+  if(puestos.some(([x,z])=>ajena(x,z)))return
   let ant=null
   for(const [i,[x,z,valla]] of puestos.entries()){
    if(valla){poner('valla'+(i%2?3:4),x,z,mira);solidos.push(capsula(x,z,mira,.62,.12))}
@@ -148,21 +193,20 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
    if(ant){
     const dx=x-ant[0],dz=z-ant[1],d=hypot(dx,dz),r=ant[2]?.6:.1,o=valla?.6:.1
     const P=[ant[0]+dx/d*r,ant[1]+dz/d*r],R=[x-dx/d*o,z-dz/d*o]
-    for(const y of [.46,.84])poner('cinta',P[0],P[1],0,{X:R[0],Z:R[1],y})
+    if(d>r+o+.2)for(const y of [.46,.84])poner('cinta',P[0],P[1],0,{X:R[0],Z:R[1],y})
+    solidos.push({x:ant[0],z:ant[1],X:x,Z:z,r:.1})
    }
    ant=[x,z,valla]
   }
-  solidos.push({x:puestos[0][0],z:puestos[0][1],X:ant[0],Z:ant[1],r:.1})
-  cerradas.push({x:X+u*(A+B)/2,z:Z+v*(A+B)/2,a:mira,ancho:L,x0:X+u*A,z0:Z+v*A,x1:X+u*B,z1:Z+v*B,s:c.s,linea:l.id,nombre:c.nombre})
+  const [x0,z0]=camino[0],[x1,z1]=camino.at(-1)
+  const [xm,zm]=puestos[m>>1];cerradas.push({x:xm,z:zm,a:mira,ancho:L,x0,z0,x1,z1,s:c.s,linea:l.id,nombre:c.nombre})
   // Un servidor social o un guardián cuida las bocacalles anchas.
-  const de=turno[0]+turno[1]
-  if(L>6&&!doble&&h%90<de)gente.push({quien:h%3?3+(h>>>5)%2:(h>>>6)%3,x:X-nx*1.5+u*(A+L*.3),z:Z-nz*1.5+v*(A+L*.3),a:mira,gesto:(h>>>7)%3?0:1})
+  if(L>6&&cuidada&&h%90<turno[0]+turno[1])gente.push({quien:h%3?3+(h>>>5)%2:(h>>>6)%3,x:x0+(x1-x0)*.3-nx*1.5,z:z0+(z1-z0)*.3-nz*1.5,a:mira,gesto:(h>>>7)%3?0:1})
  }
  // Cruce regulado: las bicicletas esperan detrás de la cinta mientras pasan los carros.
- function cruce({c,desde,hasta},h){
-  for(const d of [-1,1]){
+ function cruce({c,desde,hasta},d,h){
    const S=d>0?hasta+RETIRO:desde-RETIRO
-   if(S<2||S>n-2)continue
+   if(S<2||S>n-2)return
    punto(l,S,q)
    const X0=q.x,Z0=q.z,U=q.u,V=q.v,Nx=-V,Nz=U,mira=atan2(-U*d,V*d),semi=q.ancho,desnivel=q.desnivel
    const bordes=[1,-1].map(m=>sardinel(X0,Z0,Nx*m,Nz*m,.8,semi+3)),D=bordes.map(b=>min(semi-.3,(b??semi)-.45))
@@ -175,22 +219,22 @@ for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,h
    for(const y of [.46,.84])poner('cinta',X0+Nx*.1*llega,Z0+Nz*.1*llega,0,{X:X0+Nx*(o-.1*llega),Z:Z0+Nz*(o-.1*llega),y,cruce:c,desnivel})
    // Del lado contrario salen; ahí va la valla que recuerda el horario, sobre el andén.
    const w=orilla(-llega,.8)
-   if(w!==null){const f=X0+Nx*w+U*d*1.4,g=Z0+Nz*w+V*d*1.4;if(via(f,g)>.2){poner('valla'+(d>0?5:1),f,g,atan2(U*d,-V*d));solidos.push(capsula(f,g,mira,.62,.12))}}
+   if(w!==null){const f=X0+Nx*w+U*d*1.4,g=Z0+Nz*w+V*d*1.4;if(via(f,g)>.2){poner('valla'+(d>0?[5,1][h>>>4&1]:[1,2,0][(h>>>6)%3]),f,g,atan2(U*d,-V*d));solidos.push(capsula(f,g,mira,.62,.12))}}
    // Gente: el guardián en el eje, detrás del cono, con la paleta; servicio social y policía en las orillas.
    const suerte=(h>>>(d>0?3:9))%100,frente=atan2(U*d,-V*d),e=orilla(llega,.4),f=orilla(-llega,.35)
    gente.push({quien:suerte%3,x:X0-U*d*.75,z:Z0-V*d*.75,a:frente,cruce:c,desnivel,r:.16})
    if(turno[1]&&e!==null&&suerte<30+turno[1]*4)gente.push({quien:3+suerte%2,x:X0+Nx*e-U*d*.5,z:Z0+Nz*e-V*d*.5,a:frente,cruce:c})
    if(d>0&&f!==null&&suerte<turno[2]*14)gente.push({quien:7,x:X0+Nx*f-U*d*.6,z:Z0+Nz*f-V*d*.6,a:mira+.5,gesto:1})
-  }
  }
  // Módulos de venta y mecánicos: andén ancho o separador, dejando paso a pie, en grupos.
- function puestos(){
+ function* puestos(){
   for(let g=floor(s0/GRUPO);g*GRUPO<s1;g++){
-   const h=hash(clave,g,3),centro=(g+.25+(h%50)/100)*GRUPO,cuantos=2+h%3,lados=h&64?[1,-1]:[-1,1]
+   const h=hash(clave,g,3),centro=(g+.25+(h%50)/100)*GRUPO,cuantos=2+(h>>>9)%3,lados=h&64?[1,-1]:[-1,1]
    if(centro<s0||centro>=s1)continue
    for(const lado of lados){
     let puestos=0,ultimo=-9
     for(let s=centro-24;s<centro+24&&puestos<cuantos;s+=1){
+     yield
      if(s-ultimo<3.4||s<6||s>n-6||!libre(s,4))continue
      punto(l,s,q)
      if(abs(q.desnivel)>.4)continue
@@ -221,7 +265,7 @@ const LA=1024,LB=512,BLANCO=[1020/LA,508/LB]
 const VALLAS=[['derecha',1.15,.8],['guardian',1.15,.8],['despacio',1.15,.8],['cerrada',1.15,.8],['nocarros',.85,.92],['horario',1.15,.8]]
 const celda=i=>[(i%4)*256,floor(i/4)*200,256,i===4?200:178]
 const FALDON=[512,200,256,128],CENEFA=[512,330,256,38],CENEFA2=[768,330,256,38],FALDON2=[768,200,256,128],CINTA=[0,404,512,14],CENEFA3=[512,372,256,38],CENEFA4=[768,372,248,38],FALDON3=[0,424,184,84],ARCO=[192,424,512,64]
-function lamina(T,telefono){
+function* lamina(T,telefono){
  const escala=telefono?.5:1,c=document.createElement('canvas');c.width=LA*escala;c.height=LB*escala
  const k=c.getContext('2d');k.scale(escala,escala);k.fillStyle='#fff';k.fillRect(0,0,LA,LB)
  const letra=(t,x,y,em,color,op={},eje=0,angosto=1)=>{
@@ -251,6 +295,7 @@ function lamina(T,telefono){
  const prohibido=(x,y,r)=>{k.strokeStyle='#c8202b';k.lineWidth=r*.2;k.fillStyle='#fff';k.beginPath();k.arc(x,y,r,0,7);k.fill();k.stroke()}
  const raya=(x,y,r)=>{k.strokeStyle='#c8202b';k.lineWidth=r*.18;k.beginPath();k.moveTo(x-r*.68,y-r*.68);k.lineTo(x+r*.68,y+r*.68);k.stroke()}
  for(const [i,[que]] of VALLAS.entries()){
+  yield
   const [x,y,w,h]=celda(i),b=h*.8,m=x+w/2
   k.fillStyle='#8a6a12';k.fillRect(x,y,w,h)
   k.save();k.beginPath();k.rect(x,y,w,h);k.clip()
@@ -270,10 +315,12 @@ function lamina(T,telefono){
   if(que==='nocarros'){nombre(m,y+36,140);prohibido(m,y+98,44);carro(m,y+112,56,'#1c1c1c');raya(m,y+98,44)}
   if(que==='horario'){nombre(m,y+40,150);redondo(x+30,y+56,64,76,8,'#1f6b45');redondo(x+36,y+62,52,48,4,'#fff');bici(x+62,y+96,8,'#1c1c1c',2.6);letra('CRUCE',x+108,y+84,20,'#1c1c1c',{negrita:true});letra('CONTROLADO',x+108,y+110,17,'#1c1c1c',{negrita:true},0,.95)}
  }
+ yield
  // Faldones y cenefas de los módulos. Amarillo con punta naranja y una espiga clara; blanco de los viejos.
  const modulo=([x,y,w,h],alto)=>{k.fillStyle='#f7cf22';k.fillRect(x,y,w,h);k.fillStyle='#f29a26';k.beginPath();k.moveTo(x,y);k.lineTo(x+w*.4,y);k.lineTo(x+w*.24,y+h);k.lineTo(x,y+h);k.fill();k.fillStyle='#fdf6df';k.beginPath();k.moveTo(x+w*.4,y);k.lineTo(x+w*.45,y);k.lineTo(x+w*.36,y+h*.5);k.lineTo(x+w*.4,y+h*.5);k.lineTo(x+w*.24,y+h);k.lineTo(x+w*.31,y+h*.56);k.lineTo(x+w*.27,y+h*.56);k.fill()}
  modulo(FALDON);nombre(FALDON[0]+172,FALDON[1]+56,128);letra('ALIMENTOS Y BEBIDAS',FALDON[0]+172,FALDON[1]+86,12,'#1c1c1c',{negrita:true},1)
  modulo(CENEFA);letra('ALIMENTOS Y BEBIDAS',CENEFA[0]+168,CENEFA[1]+26,15,'#1c1c1c',{negrita:true},1,.95)
+ yield
  {const [x,y,w,h]=FALDON2;k.fillStyle='#f1f0ea';k.fillRect(x,y,w,h);k.fillStyle='#e8762c';for(const [a,b,r] of [[42,64,24],[66,84,18]]){k.beginPath();k.arc(x+a,y+b,r,0,7);k.fill()}k.fillStyle='#f7b45a';k.beginPath();k.arc(x+42,y+64,17,0,7);k.fill();k.strokeStyle='#e8762c';k.lineWidth=2;for(let i=0;i<4;i++){const a=i*PI/4;k.beginPath();k.moveTo(x+42-17*cos(a),y+64-17*sin(a));k.lineTo(x+42+17*cos(a),y+64+17*sin(a));k.stroke()}letra('JUGO DE NARANJA',x+164,y+52,16,'#c4501a',{negrita:true},1,.95);letra('SALPICÓN · FRUTA',x+164,y+80,15,'#2f7a3a',{negrita:true},1,.95);letra('MANDARINA',x+164,y+104,13,'#c4501a',{negrita:true},1)}
  {const [x,y,w,h]=CENEFA2;k.fillStyle='#b8242c';k.fillRect(x,y,w,h);letra('TALLER · DESPINCHE',x+w/2,y+26,17,'#fff',{negrita:true},1)}
  {const [x,y,w,h]=CENEFA3;k.fillStyle='#f1f0ea';k.fillRect(x,y,w,h);letra('FRUTA Y JUGOS',x+w/2,y+26,17,'#2f7a3a',{negrita:true},1)}
@@ -447,12 +494,12 @@ export function calle({T,scene,altura,telefono=false,paso=pasoFlujo,traer=traerG
  }
  // --- Lo quieto. El taller arma cada pieza en su turno: ninguna pasa de unos milisegundos.
  const o=taller(T),piezas=new Map(),recetas=[['cono',c=>cono(o,c?14:5)],...VALLAS.map((_,i)=>['valla'+i,c=>valla(o,i,c)]),['cinta',c=>cinta(o,c?8:4)],...[0,1,2,3].map(i=>['puesto'+i,c=>puesto(o,i,c)]),['recreovia',c=>recreovia(o,c)]]
- let muebles=null,mapa=null,hechas=[]
+ let muebles=null,mapa=null,pintando=null,hechas=[]
  function fabricar(){
   if(muebles)return true
   const i=hechas.length
   if(i<recetas.length*2){recetas[i>>1][1](!(i&1));hechas.push(o.listo());return false}
-  if(!mapa){mapa=lamina(T,telefono);return false}
+  if(!mapa){pintando??=lamina(T,telefono);const r=pintando.next();if(r.done)mapa=r.value;return false}
   const material=new T.MeshLambertMaterial({map:mapa,vertexColors:true,side:T.DoubleSide});material.name='Señalización de ciclovía'
   let nv=0;for(const g of hechas)nv+=g.attributes.position.count
   muebles=lote(CUPO,nv,0,material,'Vallas, conos y puestos')
@@ -515,9 +562,13 @@ void main() {
   const t=k=>abs(k)>.16?0:k;X.set(-v,t(gn),u).normalize();Z.set(-u,-t(gu),-v).normalize();Y.crossVectors(Z,X).normalize();X.crossVectors(Y,Z)
   return h
  }
- function montar(b){
-  const plan=planear(b.l,b.s0,b.s1,altura,{telefono})
-  if(!plan)return false
+ // Adelanta un pedazo hasta que se acabe el turno. true: quedó puesto o todavía no se puede.
+ function montar(b,limite){
+  b.tarea??=planeo(b.l,b.s0,b.s1,lineas)
+  let r;do r=b.tarea.next();while(!r.done&&performance.now()<limite)
+  if(!r.done)return false
+  b.tarea=null;const plan=r.value
+  if(!plan)return true
   b.plan=plan;b.ids=[]
   for(const c of plan.cosas){
    const [cerca]=piezas.get(c.que);let id
@@ -538,6 +589,7 @@ void main() {
   return true
  }
  function desmontar(b){
+  b.tarea=null
   if(!b.plan)return
   for(const c of b.ids){muebles.deleteInstance(c.id);c.id=undefined}
   for(const g of b.plan.gente)if(g.plaza){g.plaza.g=null;grupo.setVisibleAt(g.plaza.id,false);g.plaza=null}
@@ -627,10 +679,10 @@ void main() {
    if(!fabricar())return
    pedirGente()
    turno=(turno+1)%24
-   if(turno===0)repasar()
+   if(turno===0&&!cola.at(-1)?.tarea)repasar()
    else if(cola.length){
-    // Un pedazo por cuadro, como mucho; el que aún no carga vuelve a intentar en el próximo repaso.
-    const b=cola.pop();if(!b.plan&&bloques.has((b.l.id??b.l)+'|'+round(b.s0/PEDAZO)))montar(b)
+    // Un pedazo a la vez y a lo sumo un milisegundo y medio por cuadro; el que aún no carga vuelve a intentar en el próximo repaso.
+    const b=cola.at(-1);if(b.plan||!b.vigente||montar(b,performance.now()+1.5))cola.pop()
    }else if(sucio||turno===12){for(const b of bloques.values())b.d=hypot(b.x-px,b.z-pz);recoger();lista.length=indice=0}
    if(grupo){if(turno%6===3)repartir();animar()}
    detallar()

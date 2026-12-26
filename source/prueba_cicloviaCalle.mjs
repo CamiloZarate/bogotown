@@ -47,7 +47,7 @@ try{
  assert.ok(gente.huesos.every(Number.isFinite))
 
  // --- Lo que se planea, toda la línea de una vez.
- const altura=()=>10,plan=planear(linea,0,600.1,altura)
+ const altura=()=>10,plan=planear(linea,0,600.1)
  assert.equal(plan.cerradas.length,2,'dos bocacalles cerradas')
  for(const c of plan.cerradas){
   assert.ok(c.x<-4.5&&c.x>-13,'la valla va en la bocacalle, no en la calzada')
@@ -67,8 +67,8 @@ try{
  assert.ok(plan.cosas.filter(c=>c.que==='cono').length>35,'conos por toda la línea')
  assert.ok(plan.gente.filter(q=>q.cruce).length>=2,'un guardián a cada lado del cruce')
  for(const s of plan.solidos)assert.ok(s.r>0&&Number.isFinite(s.x+s.z)&&(s.X===undefined||Number.isFinite(s.X+s.Z)))
- assert.deepEqual(planear(linea,0,600.1,altura),plan,'siempre igual')
- globalThis.__descargando=true;assert.equal(planear(linea,0,48,altura),null,'sin calle cargada no se arma');delete globalThis.__descargando
+ assert.deepEqual(planear(linea,0,600.1),plan,'siempre igual')
+ globalThis.__descargando=true;assert.equal(planear(linea,0,48),null,'sin calle cargada no se arma');delete globalThis.__descargando
 
  // --- Montado: dos rondas del cruce, caminar, irse y soltar.
  const scene=new T.Scene();let pasan=true
