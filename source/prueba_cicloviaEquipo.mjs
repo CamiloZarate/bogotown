@@ -11,7 +11,7 @@ const bicis=['ruta','urbana','mtb','nino','nina'],otras=['cascoRuta','cascoUrban
 const lejosDe=(g,q)=>{const p=g.attributes.position;let m=9;for(let i=0;i<p.count;i++)m=Math.min(m,hypot(p.getX(i)-q[0],p.getY(i)-q[1],p.getZ(i)-q[2]));return m}
 for(const k of [...bicis,...otras]){
  assert(piezas[k],'Falta '+k)
- for(const nivel of ['geometria','lejana']){
+ for(const nivel of ['geometria','media','lejana']){
   const g=piezas[k][nivel],n=g.attributes.position.count
   for(const a of ['normal','color','acabado','giro'])assert.equal(g.attributes[a].count,n,k+' '+a)
   assert(n<65536&&g.index.array.every(i=>i<n),k+': índice por fuera')
@@ -20,6 +20,7 @@ for(const k of [...bicis,...otras]){
 }
 for(const k of bicis){
  const {geometria:g,lejana:l,anclas:a}=piezas[k],caja=new T.Box3().setFromBufferAttribute(g.attributes.position)
+ assert(piezas[k].media.index.count/3<=2100,k+' media: '+piezas[k].media.index.count/3)
  assert(g.index.count/3<=3700&&l.index.count/3<=420,k+': '+g.index.count/3+' y '+l.index.count/3+' triángulos')
  assert(abs(caja.min.y)<.004,k+' no toca el piso: '+caja.min.y)
  assert(abs(a.ejeTras[0]-a.radioRueda)<.001&&a.sillin[1]>a.biela[0]+.25)

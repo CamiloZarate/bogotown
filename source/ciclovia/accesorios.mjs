@@ -13,31 +13,33 @@ function casco({A,H,F,N,e,ranuras,tramos,hondo,borde,bajar,filas,dos=[],visera,c
  }
  const U=[],V=[]
  // Cada borde de ranura son dos líneas casi juntas: arriba el lomo y abajo el fondo.
- const linea=(L,x,d)=>L.push([x,d])
- linea(U,-borde,0);for(const [a,b] of [...ranuras.map(([a,b])=>[-b,-a]).reverse().filter(([a,b])=>b<=0&&a<b),...ranuras].sort((x,y)=>x[0]-y[0])){if(U.some(([x,d])=>d&&x>a&&x<b+1))continue;linea(U,a-1.6,0);linea(U,a+1,1);linea(U,b-1,1);linea(U,b+1.6,0)}
+ const linea=(L,x,d)=>L.push([x,d]),M=t.medio
+ linea(U,-borde,0);for(const [a,b] of [...ranuras.map(([a,b])=>[-b,-a]).reverse().filter(([a,b])=>b<=0&&a<b),...ranuras].sort((x,y)=>x[0]-y[0])){if(U.some(([x,d])=>d&&x>a&&x<b+1))continue;if(M){linea(U,a,1);linea(U,b,2)}else{linea(U,a-1.6,0);linea(U,a+1,1);linea(U,b-1,1);linea(U,b+1.6,0)}}
  linea(U,borde,0)
  // La sien lleva una línea más y se cierra un poco hacia la cabeza.
  if(borde-U.at(-2)[0]>30){U.splice(1,0,[-(borde+U.at(-2)[0])/2,0]);U.splice(-1,0,[-U[1][0],0])}
- linea(V,.4,0);linea(V,6,0);linea(V,14,0);for(const [a,b,m] of tramos){linea(V,a-1.5,0);linea(V,a+2.5,1);for(let i=1;i<m;i++)linea(V,a+(b-a)*i/m,1);linea(V,b-2.5,1);linea(V,b+1.5,0)}linea(V,168,0);linea(V,175,0);linea(V,179.6,0)
+ linea(V,.4,0);linea(V,6,0);if(!M)linea(V,14,0);for(const [a,b,m] of tramos){if(M){linea(V,a,1);linea(V,b,2);continue}linea(V,a-1.5,0);linea(V,a+2.5,1);for(let i=1;i<m;i++)linea(V,a+(b-a)*i/m,1);linea(V,b-2.5,1);linea(V,b+1.5,0)}linea(V,M?172:168,0);if(!M)linea(V,175,0);linea(V,179.6,0)
+ // Tramos largos sin ranura: una línea más para que la nuca y la frente queden redondas.
+ for(let i=1;i<V.length;i++){const [a,d]=V[i-1],h=V[i][0]-a;if(d!==1&&h>(M?34:19))V.splice(i,0,[a+(h>40?h*.36:h/2),0])}
  const f=[[],[],[],[]]
  for(let i=0;i<U.length-1;i++)for(let j=0;j<V.length-1;j++){
-  const q=[[i,j],[i+1,j],[i,j+1],[i+1,j+1]].map(([x,y])=>{const d=U[x][1]&&V[y][1];return [p(U[x][0],V[y][0],d?hondo:0),d]}),n=q.reduce((s,x)=>s+x[1],0),m=(U[i][0]+U[i+1][0])/2
-  const g=n===4?1:n?2:dos.some(([a,b])=>abs(m)>a&&abs(m)<b)?3:0
+  const q=[[i,j],[i+1,j],[i,j+1],[i+1,j+1]].map(([x,y])=>{const d=M?0:U[x][1]&&V[y][1];return [p(U[x][0],V[y][0],d?hondo:0),d]}),n=q.reduce((s,x)=>s+x[1],0),m=(U[i][0]+U[i+1][0])/2
+  const g=n===4||(M&&U[i][1]===1&&V[j][1]===1)?1:n?2:dos.some(([a,b])=>abs(m)>a&&abs(m)<b)?3:0
   // Hacia afuera: a crece a la derecha y b hacia atrás.
   f[g].push([q[0][0],q[2][0],q[1][0]],[q[1][0],q[2][0],q[3][0]])
  }
  t.tinta(BLANCO,.28,0,1).pieza(f[0],50);if(f[3].length)t.tinta(BLANCO,.28,0,0,1).pieza(f[3],50)
  t.tinta(0x0b0b0c,.8).pieza(f[1],60);t.tinta(0x8c8c8c,.45,0,1).pieza(f[2],30)
  // Labio inferior y espuma por dentro.
- const vb=V.filter((v,i)=>!v[1]||i%2).map(v=>v[0]),lazo=d=>[...vb.map(b=>p(borde,b,d)),...vb.slice().reverse().map(b=>p(-borde,b,d))],o=lazo(0),i1=lazo(.17).map(q=>suma(q,[0,-.002,0])),i2=lazo(.2).map(q=>suma(q,[0,.032,0]))
- t.tinta(0x1b1c1e,.7).piel([o,i1,i2].map(r=>r.slice().reverse()),{quiebre:50})
+ const vb=V.filter((v,i)=>M||!v[1]||i%2).map(v=>v[0]),lazo=d=>[...vb.map(b=>p(borde,b,d)),...vb.slice().reverse().map(b=>p(-borde,b,d))],o=lazo(0),i1=lazo(.17).map(q=>suma(q,[0,.0005,0])),i2=lazo(.2).map(q=>suma(q,[0,.032,0]))
+ t.tinta(0x1b1c1e,.7).piel((M?[o,i2]:[o,i1,i2]).map(r=>r.slice().reverse()),{quiebre:50})
  if(visera){t.tinta(0x18191b,.5);const y=.006,z=-F+.004;t.piel([[-.062,.03],[-.04,.012],[0,.005],[.04,.012],[.062,.03]].map(([x,a])=>[[x,y+.014,z+a],[x*1.02,y+.002,z+a-.042+abs(x)*.25],[x,y+.007,z+a]]),{quiebre:40})}
  if(correas){
-  const w=A-.012,m=[w-.004,-.07,.006],q=[.012,-.128,-.052]
+  const w=A-.012,m=[w-.004,-.07,.006],q=[M?0:.012,-.128,-.052]
   t.tinta(0x1c1d1f,.8).ambos(()=>{
    t.tubo([[w-.006,-.004,-.05],entre([w-.006,-.004,-.05],m,.5),m],[[.0011,.0075],[.0011,.0075],[.0011,.0065]],4,{tapas:[0,0]})
    t.tubo([[w-.008,-.012,.055],m],[[.0011,.0075],[.0011,.0065]],4,{tapas:[0,0]})
-   t.tubo(curva([m,[w-.022,-.108,-.022],q],2),[.0011,.0075].length?[[.0011,.0075],[.0011,.0075],[.0011,.0075],[.0011,.0075],[.0011,.0075]]:0,4,{tapas:[0,0]})
+   t.tubo(curva([m,[w-.022,-.108,-.022],q],2),Array(M?3:5).fill([.0011,.0075]),4,{tapas:[0,0]})
   })
   t.tinta(0x0f1011,.5).caja([0,-.1285,-.053],[.032,.008,.02])
  }
@@ -127,15 +129,15 @@ function morral(){
  t.tubo([[-.022,.188,.02],[-.02,.215,.018],[.02,.215,.018],[.022,.188,.02]],[[.007,.003],[.007,.003],[.007,.003],[.007,.003]],4,{tapas:[0,0],ref:[0,0,1]})
  t.tinta(0xe8e8e8,.3).caja([0,-.105,.156],[.07,.012,.004])
  // Tirantes acolchados que rodean el hombro y vuelven por la axila.
- t.tinta(0x232428,.85).ambos(()=>t.tubo(curva([[.05,.165,.008],[.083,.205,-.055],[.093,.165,-.165],[.098,.06,-.205],[.112,-.05,-.18],[.14,-.12,-.09],[.12,-.165,.012]],2),[[.026,.006],[.029,.007],[.03,.007],[.03,.007],[.03,.0065],[.029,.006],[.026,.005],[.018,.003],[.012,.002],[.012,.002],[.012,.002],[.012,.002],[.012,.002]],4,{tapas:[0,0],giro:.5,quiebre:60}))
+ t.tinta(0x232428,.85).ambos(()=>t.tubo(curva([[.05,.165,.008],[.083,.205,-.055],[.093,.165,-.165],[.098,.06,-.205],[.112,-.05,-.18],[.14,-.12,-.09],[.12,-.165,.012]],2),[[.026,.006],[.029,.007],[.03,.007],[.03,.007],[.03,.0065],[.029,.006],[.026,.005],[.018,.003],[.012,.002],[.012,.002],[.012,.002],[.012,.002],[.012,.002]].filter((_,i)=>!t.medio||i%2===0),4,{tapas:[0,0],giro:.5,quiebre:60}))
  const l=new Taller();l.tinta(BLANCO,.82,0,1).piel([F[0],F[2],F[4],F[6]].map(q=>P(...q).filter((_,i)=>i%2===0)),{tapas:[1,1],quiebre:70});l.tinta(0x232428,.85).ambos(()=>l.tubo([[.05,.165,.0],[.088,.19,-.1],[.1,.04,-.2],[.13,-.14,-.02]],[[.026,.006],[.029,.006],[.028,.006],[.012,.003]],3,{tapas:[0,0]}))
  return {t,lejos:l,anclas:{alto:.41,ancho:.276,hondo:.13,torsoHondo:.2}}
 }
 function correa(){
  const t=new Taller(),y=z=>-.16*(1-(2*z-1)**2)*.9,P=n=>Array.from({length:n+1},(_,i)=>[0,y(i/n)-.0*i,-i/n])
- t.tinta(BLANCO,.75,0,1).tubo(P(12),Array(13).fill([.0085,.0016]),4,{tapas:[0,1]})
+ t.tinta(BLANCO,.75,0,1).tubo(P(t.medio?8:12),Array(t.medio?9:13).fill([.0085,.0016]),4,{tapas:[0,1]})
  // Lazo de la mano y mosquetón.
- t.tubo(curva([[0,0,0],[.0,.035,.03],[0,.03,.075],[0,-.02,.085],[0,-.045,.04],[0,0,0]],2),Array(11).fill([.0085,.0016]),4,{tapas:[0,0]})
+ t.tubo(curva([[0,0,0],[.0,.035,.03],[0,.03,.075],[0,-.02,.085],[0,-.045,.04],[0,0,0]],2),Array(t.medio?6:11).fill([.0085,.0016]),4,{tapas:[0,0]})
  t.tinta(0xb8bcc0,.3,.9).tubo([[0,0,-.985],[0,0,-1.03]],[.006,.004],5)
  const l=new Taller();l.tinta(BLANCO,.75,0,1).tubo(P(5),Array(6).fill([.007,.003]),3,{tapas:[0,0]})
  return {t,lejos:l,anclas:{largo:1.03,pandeo:.144}}
