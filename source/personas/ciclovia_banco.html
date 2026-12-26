@@ -10,7 +10,7 @@ const sol=new T.DirectionalLight(0xfff1dc,3.1);s.add(sol,sol.target,new T.Hemisp
 sol.castShadow=true;sol.shadow.mapSize.set(4096,4096);Object.assign(sol.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:1,far:80});sol.shadow.bias=-.0004
 const piso=new T.Mesh(new T.PlaneGeometry(400,400).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x6b6b6a,roughness:.95}));piso.receiveShadow=true;s.add(piso)
 const P=new URLSearchParams(location.search)
-const t0=performance.now(),g=await gente({T,scene:s,altura:()=>0,telefono:P.has('telefono')});window.carga=performance.now()-t0
+const t0=performance.now(),g=await gente({T,scene:s,altura:()=>0,suelo:()=>0,telefono:P.has('telefono')});window.carga=performance.now()-t0
 for(const m of g.mallas){if(m.userData.silueta){m.castShadow=true;m.customDepthMaterial=Object.assign(m.userData.silueta.clone(),{depthPacking:T.RGBADepthPacking,colorWrite:true,onBeforeCompile:m.userData.silueta.onBeforeCompile,customProgramCacheKey:()=>m.material.name+'-banco'})}}
 window.sol=(x,y,z,i=3.1,color=0xfff1dc)=>{sol.position.set(x,y,z);sol.intensity=i;sol.color.set(color)};window.sol(6,12,7)
 window.ver=(x,y,z,X,Y,Z,f=35)=>{c.position.set(x,y,z);c.fov=f;c.updateProjectionMatrix();c.lookAt(X,Y,Z)}

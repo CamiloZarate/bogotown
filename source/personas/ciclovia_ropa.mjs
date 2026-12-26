@@ -154,12 +154,15 @@ export function tonoPiel(q,isla){
 // ---- Prendas. Cada una devuelve [color, cuánto recibe el tinte de la instancia] o nada para dejar la foto.
 const tela=(o,claro,fuerza=.6)=>o.grises(max(.05,min(.95,claro*o.pliegue**fuerza)))
 const desnuda=(o,k=1)=>{const v=o.pliegue**.25*k*(.93+.07*suave(-.05,.05,o.n?.[2]??0));return [o.piel.map((c,i)=>c*v*(i===0?1:.985)),0]}
+// Tenis: suela blanca, cordones y el color de la prenda (`claro` es un gris o un color).
 const zapato=(o,claro)=>{
  const {p,alto}=o,y=p[1]/alto
  if(y<.022)return [o.grises(.86*o.pliegue**.3),0]
  if(y<.03)return [o.grises(.2),0]
  const cordon=abs(p[2]-.09*alto)<.045*alto&&y>.06&&(floor(p[2]/alto*110)&1)
- return cordon?[o.grises(.88),0]:[tela(o,claro,.5),claro<.4?0:.0]
+ if(cordon)return [o.grises(.88),0]
+ if(Array.isArray(claro)){const k=o.pliegue**.4*(p[2]<-.03*alto?.75:1);return [claro.map(v=>v*k),0]}
+ return [tela(o,claro,.5),0]
 }
 export const prendas={
  // Ciclista de ruta: camiseta de manga corta, bicicletero negro, medias.
@@ -171,7 +174,7 @@ export const prendas={
    if(t>muslo)return desnuda(o,t<muslo+.03?.8:1)
    if(t>muslo-.07)return [o.grises(.52),1]
    if(franja&&t>.1&&abs(r[2])<.02*o.alto&&abs(r[0])>.03)return [o.grises(.5),1]
-   return [o.grises(.085*o.pliegue**.5),0]
+   return [o.grises(.15*o.pliegue**.8),0]
   }
   const {t}=o.lugar('brazo')
   if(o.brazo>.5&&t>manga&&!larga)return desnuda(o,t<manga+.025?.8:1)
@@ -186,16 +189,18 @@ export const prendas={
   return [tela(o,.5,.55),1]
  }}),
  // Para correr: camiseta técnica y pantaloneta o licra larga, tenis.
- trote:({larga=true,manga=.8,corto=.72,licra=false,zapatos=.7,media=1.82}={})=>({pierna:licra?.12:corto-.02,brazo:larga?null:manga-.05,talle:licra?.95:1,pinta(o){
+ trote:({larga=true,manga=.8,corto=.72,licra=false,zapatos=.7,media=1.82,foto=false}={})=>({pierna:licra?.12:corto-.02,brazo:larga||foto?null:manga-.05,talle:licra?.95:1,pinta(o){
   if(o.zona==='pie')return zapato(o,zapatos)
   if(o.zona==='pierna'){
    const {t,r}=o.lugar('pierna')
-   if(licra)return abs(r[0])>.02&&abs(r[2])<.008&&t>.2?[o.grises(.62),0]:[o.grises(.5*o.pliegue**.45),1]
+   if(licra)return abs(r[0])>.02&&abs(r[2])<.008&&t>.2?[o.grises(.62),0]:[o.grises(.5*o.pliegue**.75),1]
    if(t>media)return [o.grises(.85*o.pliegue**.3),0]
    if(t>corto)return desnuda(o,t<corto+.05?.72:1)
    if(t>corto-.03)return [o.grises(.8),0]
-   return [tela(o,.5,.7),1]
+   if(abs(r[2])<.012&&abs(r[0])>.03&&t>.1)return [o.grises(.8*o.pliegue**.4),0]
+   return [tela(o,.5,1),1]
   }
+  if(foto)return [o.grises(max(.04,min(.97,.5*(o.Y/o.prom)**.9))),1]
   const {t}=o.lugar('brazo'),y=(o.p[1]-o.q.rep[0][1])/(o.q.rep[3][1]-o.q.rep[0][1])
   if(o.brazo>.5&&!larga&&t>manga)return desnuda(o,t<manga+.03?.8:1)
   if(o.brazo>.4&&larga&&t>1.9)return [o.grises(.3),0]
@@ -205,7 +210,7 @@ export const prendas={
  // Sudadera completa: buzo y pantalón de algodón.
  sudadera:({zapatos=.75,claroPantalon=.5}={})=>({pinta(o){
   if(o.zona==='pie')return zapato(o,zapatos)
-  if(o.zona==='pierna'){const {t,r}=o.lugar('pierna');return t>.02&&abs(r[2])<.007&&abs(r[0])>.03?[o.grises(.86),0]:[tela(o,claroPantalon,.8),1]}
+  if(o.zona==='pierna'){const {t,r}=o.lugar('pierna');return t>.02&&abs(r[2])<.007&&abs(r[0])>.03?[o.grises(.86),0]:[tela(o,claroPantalon,1.05),1]}
   return [tela(o,.5,.85),1]
  }}),
  // La ropa de la foto, con la prenda de arriba lista para teñirse.

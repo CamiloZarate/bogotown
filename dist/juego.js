@@ -43,7 +43,8 @@ import {iniciar,montarThree} from './chico.js'
 import {T,mats,Batch,scene,camera,renderer,setup,iniciarEncuadre,iniciarReflejos,adelantarRecortes,anticiparActores,draw,adjust,fijarResolucion,ahorrarPixeles,$,V,PI,mobile,clamp} from './render.js'
 import {build} from './barrio.js'
 import {arborizacion} from './arborizacion.js'
-import {createCars,programasAutos,ubicarAuto,cars,traffic,moveTraffic,mostrarAutos,autosPorVer,enlazarManiobra,circuitoLigero} from './cars.js'
+import {circuitosCerrados,createCars,programasAutos,ubicarAuto,cars,traffic,moveTraffic,mostrarAutos,autosPorVer,enlazarManiobra,circuitoLigero} from './cars.js'
+import {crearCiclovia} from './ciclovia.js'
 import {calidadInicial,limiteAhorro,quiereReconstruccion} from './escala.js'
 import {modeloPersona,realistas} from './modelosPersonas.js'
 import {PERSONA} from './protagonista.js'
@@ -528,6 +529,14 @@ const coches=bebes()
 const ambulantes=vendedores({T,scene,altura})
 const jauria=perros()
 const deporte=deportistas()
+// Domingos y festivos de 7 a 2, hora de Bogotá (ciclovia.js). ?ciclovia=1 la abre siempre y ?ciclovia=0 la quita.
+const claveCiclovia='bogotown.ciclovia'
+let modoCiclovia='real'
+try{const v=localStorage.getItem(claveCiclovia);if(v==='siempre'||v==='no')modoCiclovia=v}catch{}
+if(opciones.has('ciclovia'))modoCiclovia=opciones.get('ciclovia')==='0'?'no':'siempre'
+const ciclo=crearCiclovia({T,scene,camera,altura,telefono,circuitos:circuitosCerrados,modo:modoCiclovia,alCambiar:abierta=>{
+ if(modoCiclovia==='real')say(abierta?tr('Hoy hay ciclovía hasta las 2 de la tarde'):tr('Se acabó la ciclovía por hoy'))
+}})
 const ruidos=sonidos({mobile,piso,distanciaCalle:(x,z)=>calleCercana(x,z)[0],contexto:()=>puedeSonar()?ac:null,oyente:()=>({x:p.x,z:p.z,a:p.a+(p.aim||0)})})
 // Nada suena antes del primer toque: se baja al entrar, no mientras se espera.
 let silenciado=probar
@@ -685,7 +694,7 @@ mostrarFiltro()
 const marcha=ritmo(paso=>{suavizado.parte(paso.vista);if(sereno.value[2]){sereno.value[0]=paso.exacto;sereno.value[1]=paso.exacto*1.8}})
 // Opciones del menú: siempre hay una marcada y una línea que dice qué hace. Las que no traen nota no aplican aquí.
 function selector(nombre,valor,notas,elegir){
- const radios=[...document.querySelectorAll(`#graficos [name=${nombre}]`)],nota=radios[0].closest('fieldset').querySelector('small')
+ const radios=[...document.querySelectorAll(`.opciones [name=${nombre}]`)],nota=radios[0].closest('fieldset').querySelector('small')
  nota.textContent=notas[valor]
  for(const r of radios){
   if(!(r.value in notas))r.parentNode.remove()
@@ -738,6 +747,12 @@ selector('ahorro',modoAhorro==='auto'&&!navigator.getBattery?'no':modoAhorro,{..
  modoAhorro=v
  try{localStorage.setItem(claveAhorro,v)}catch{}
  aplicarAhorro(false)
+})
+selector('ciclovia',modoCiclovia,{real:tr('Domingos y festivos, de 7 a. m. a 2 p. m., como en Bogotá.'),siempre:tr('Abierta todos los días, a cualquier hora.'),
+ no:tr('Sin ciclovía: todas las calles con carros.')},v=>{
+ modoCiclovia=v
+ try{localStorage.setItem(claveCiclovia,v)}catch{}
+ ciclo.modo(v)
 })
 navigator.getBattery?.().then(b=>{
  const leer=()=>{conBateria=!b.charging;aplicarAhorro()}
@@ -1236,6 +1251,7 @@ function tick(now){
   coches.actualizar(dt,p,entorno,!cargaInicial.hidden)
   ambulantes.actualizar(dt,p,entorno,now)
   jauria.actualizar(dt,p)
+  if(cargaInicial.hidden)ciclo.actualizar(dt,p,!!p.seat?.avion)
   deporte.actualizar(dt,p,entorno)
   }
   actualizarTramos(p,now)

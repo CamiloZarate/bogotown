@@ -10,7 +10,7 @@ import {esqueleto} from '../dist/cicloviaPoses.js'
 globalThis.createImageBitmap=async()=>({width:2048,height:2048,close(){}})
 const red=globalThis.fetch;globalThis.fetch=async u=>u.protocol==='file:'?new Response(await readFile(u)):red(u)
 const crudo=readFileSync(new URL('../dist/calle/ciclovia.bin',import.meta.url)),d=gunzipSync(crudo),datos=()=>d.buffer.slice(d.byteOffset,d.byteOffset+d.length)
-assert(crudo.length<1.2*1024*1024,'ciclovia.bin pesa '+crudo.length)
+assert(crudo.length<1.3*1024*1024,'ciclovia.bin pesa '+crudo.length)
 
 // ---- Contacto con la bicicleta
 const q=abrir(datos()),bicis={},sueltos={};for(const p of q.piezas)(p.grupo==='bici'?bicis:sueltos)[p.nombre]=p
@@ -38,7 +38,7 @@ for(const f of q.figuras){
  }
 }
 // ---- Todo lo que puede mandar cicloviaFlujo.js
-const scene=new T.Scene(),g=await gente({T,scene,altura:(x,z)=>.04*x,traer:async()=>datos()})
+const scene=new T.Scene(),g=await gente({T,scene,altura:(x,z)=>.04*x,suelo:(x,z)=>.04*x,traer:async()=>datos()})
 await new Promise(r=>setTimeout(r,400))
 const clases=['bici','biciNino','biciSilla','corre','trota','camina','patina','patineta','perro'],gestos=['','conversa','espera','mira','saluda','toma','descansa','bebe','raro'],camara={position:new T.Vector3(0,1.7,0)}
 const vistas=new Set(),actores=Array.from({length:140},()=>({vivo:true,x:0,z:0,a:0,v:0,fase:0,giro:0,gesto:'',lider:0}))
