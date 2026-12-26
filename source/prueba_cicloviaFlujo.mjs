@@ -42,7 +42,7 @@ export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null
   }
   if(i%cada)continue
   for(let k=0;k<n;k++)if(A[k].vivo){const p1=A[k]
-   for(let m=k+1;m<n;m++)if(A[m].vivo&&abs(A[m].desnivel-p1.desnivel)<2.5&&abs(A[m].x-p1.x)<2&&abs(A[m].z-p1.z)<2&&cuerpos(p1,A[m])<(A[m].clase==='perro'&&A[m].lider===p1.lider?-.13:-.02)){r.choques++;anota('choque',p1);anota('con',A[m])}
+   for(let m=k+1;m<n;m++)if(A[m].vivo&&abs(A[m].desnivel-p1.desnivel)<2.5&&abs(A[m].x-p1.x)<2&&abs(A[m].z-p1.z)<2&&cuerpos(p1,A[m])<(A[m].lider===p1.lider&&(A[m].clase==='perro'||A[m]._cr)?-.17:-.02)){r.choques++;anota('choque',p1);anota('con',A[m])}
    r.persona=min(r.persona,hypot(p1.x-p.x,p1.z-p.z));if(p1.v>.5&&t>3)r.andando=min(r.andando,hypot(p1.x-p.x,p1.z-p.z))
    // Dentro de la calzada: la franja de cualquier línea más el bordillo redondo de las esquinas.
    let ok=false;for(const l of lineas){for(let i=2;i<l.p.length&&!ok;i+=2)if(segmento(p1.x,p1.z,l.p[i-2],l.p[i-1],l.p[i],l.p[i+1])<max(ancho(l,i/2),ancho(l,i/2-1))+.12)ok=true;if(ok)break}

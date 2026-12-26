@@ -440,7 +440,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  // Por dónde seguir: puestos posibles en el carril, cada uno con lo que frena y lo que incomoda. Antes de abrirse mira atrás.
  function carril(q,n,v0,W,eje){
-  const pref=q._p,r=q._r,u=q._u,izq=eje?0:topa(-(W-.9),-1.5,0),dentro=min(W-r,max(.35,W-r-.04)),lento=q._f===5||q._f===4
+  const pref=q._p,r=q._r,u=q._u,izq=eje||W>2.3?0:topa(-(W-.9),-1.5,0),harto=q._bl>4||q.quieto>6&&q._ry>4,dentro=min(W-r,max(.35,W-r-.04)),lento=q._f===5||q._f===4 // sólo en lo angosto se pasa el eje; harto: lleva rato trancado y se mete con menos campo
   let mejor=u,cm=1e9
   for(let k=-1;k<14;k++){
    const c=k<0?topa(u,min(u,izq+r),dentro):k===0?topa(pref,izq+r,dentro):izq+r+(k-1)*(dentro-izq-r)/12
@@ -448,13 +448,13 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    if(k<0)costo+=eje&&u<r?3:-.05
    const lo=min(u,c)-r,hi=max(u,c)+r
    for(let i=0;i<n;i++){
-    const j=NI[i],mio=j>=0&&A[j].lider===q.lider,la=NL[i]+u,ad=ND[i],ancho=r+NR[i]+(j===-1?.42:j===-2?.25:.16),lm=topa(NM[i]+u,la-.9,la+.9),junta=q._hl+NH[i]
+    const j=NI[i],mio=j>=0&&A[j].lider===q.lider,la=NL[i]+u,ad=ND[i],ancho=r+NR[i]+(j===-1?(harto?.18:.42):j===-2?.25:.16),lm=topa(NM[i]+u,la-.9,la+.9),junta=q._hl+NH[i]
     if(mio&&j>=0)continue
     const en=abs(la-c)<ancho||abs(lm-c)<ancho
     // Al lado o llegando por detrás en el hueco que quiero: no se puede.
     if(abs(c-u)>.12&&la>lo-NR[i]-.1&&la<hi+NR[i]+.1&&abs(la-u)>=ancho*.8||en&&abs(c-u)>.12){
      const atras=-ad-junta;if(abs(ad)<junta+.35)costo+=30
-     else if(ad<0&&NV[i]>q.v&&atras<(NV[i]-q.v)*2.4+.7)costo+=22
+     else if(ad<0&&NV[i]>q.v&&atras<(NV[i]-q.v)*(harto?.9:2.4)+(harto?.3:.7))costo+=harto?5:22
     }
     if(en&&ad>0){
      const vj=NV[i],hueco=ad-junta,cierra=v0-vj
@@ -524,7 +524,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  // Y sólo si todos los que vienen, por delante y por detrás, alcanzan a frenar sin apuro antes de su medio círculo.
  function hayCampo(q){
-  const R=q._u;if(jug.hay&&(jug.x-q.x)**2+(jug.z-q.z)**2<(R*2+2)**2)return false
+  const R=q._u;if(jug.hay){const tx=sin(q.a),tz=-cos(q.a),dx=jug.x-q.x,dz=jug.z-q.z,ad=dx*tx+dz*tz,la=-dx*tz+dz*tx;if(ad>-q._hl-.6&&ad<R+1.4&&la>-2*R-.9&&la<1)return false}
   for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==q._v||o._g===2||o._u>R+.58)continue
    const x=(q._s-o._s)*o._e,nece=o.v*o.v/4+o.v*.4
    if(o._e===q._e){if(x>0&&x-o._hl-(o.v<.3?q._hl+.03:.95)<nece)return false}
@@ -610,7 +610,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    if(o!==undefined&&(e>0?q._s-o.b:o.a-q._s)<q._hl){adentro=true;dentro=o.n!==null&&o.n.fases>1}
    if(h!==undefined){
     const dc=(h.s-q._s)*e
-    if(dc<=0){q._h+=e;q._sal=-1;q._nudo=null}
+    if(dc<=0){q._h+=e;q._sal=-1;q._nudo=null;if(!q._cr)q._can=0}
     else if(dc<60){
      const raya=(e>0?h.a-q._s:q._s-h.b)-q._hl-.35;caja=raya<40;q._ry=raya;if(raya<0){adentro=true;dentro=dentro||h.n!==null&&h.n.fases>1}
      if(h.tipo===1&&q._nudo!==h.n){q._sal=escoger(q,h.n);q._nudo=h.n}
@@ -636,7 +636,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
        if(!pasa&&q.v<.1&&raya<1.5&&(q._can+=dt)>26){q._can=0;for(let k=0;k<h.n.brazos.length;k++)if(h.n.brazos[k].v===v&&h.n.brazos[k].dir===e)q._sal=k}
        if(!pasa)tope=raya
       }else{if(pasa&&q._yo===0&&raya<1.5+q.v*.6&&frena<3.2&&(h.cs.length||une)&&salidaLlena(q,h,b&&!sigue?b:null))pasa=false
-       if(pasa&&une&&raya<1+q.v*q.v/3&&frena<3.4&&q._can<20&&!viaLibre(q,tx,tz,largo+raya,h)){pasa=false;if(q.v<.1)q._can+=dt}if(!pasa&&(frena<3.2||(queda<0||corre<0)&&frena<5.2))tope=raya}
+       if(pasa&&une&&raya<1+q.v*q.v/3&&frena<3.4&&q._can<60&&!viaLibre(q,tx,tz,largo+raya,h)){pasa=false;if(q.v<.1)q._can+=dt}if(!pasa&&(frena<3.2||(queda<0||corre<0)&&frena<5.2))tope=raya}
       q._yo=pasa&&raya<1?1:0
      }
      if(b&&!sigue&&q._g===0){
@@ -683,7 +683,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     // Si no caben de lado, en fila.
     const cabe=g._u+q._gu<W-q._r-.02&&!(q._cr&&(e>0?q._nb-q._s:q._s-q._na)<30), // antes de la vuelta, en fila
      gs=cabe&&q._re===0?q._gs:min(q._gs,-(q._hl+g._hl+.35)),er=ad+gs
-    v0=min(max(v0*.6,g.v+topa(er*.75,-1.4,1.8)),q._c*1.35+1);if(adentro)v0=max(v0,1.4);else if(er<-.4&&g.v<.3)v0=0;else if(g.v<.15&&abs(er)<.35)v0=0
+    v0=min(max(v0*.6,g.v+topa(er*.75,-1.4,1.8)),q._c*1.35+1);if(adentro)v0=max(v0,1.4);else if(er<-.4&&g.v<.3&&(g._pa>0||er<-4)&&q.quieto<9)v0=0;else if(g.v<.15&&abs(er)<.35)v0=0
     pu=topa(la+q._u+q._gu,q._r+.05,W-q._r-.02)
    }else v0=q._c*(ad>0?1.3:.75)
   }else if(q._n>1&&q._g!==2&&!adentro){
@@ -709,13 +709,13 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   if(dentro)q._m=q._u
   if((q._de-=dt)<=0&&q._g===0&&!dentro){
    q._de=.24+.12*rnd()
-   if(q.clase==='perro')q._m=q._p
+   if(q.clase==='perro'&&q._bl<1.5)q._m=q._p
    else{
     const c=carril(q,n,max(v0,.8),W,caja)
     if(c<q._m-.45&&q.v>1.6&&rueda&&q._re!==2){q._re=2;q._de=.38;if(!q.gesto)q.gesto='mira'}
     else{if(q._re===2){q._re=0;if(q.gesto==='mira')q.gesto=''}q._m=c}
    }
-  }else if(q.clase==='perro'&&!dentro)q._m=q._p
+  }else if(q.clase==='perro'&&!dentro&&q._bl<1.5)q._m=q._p
   if(tope<.04&&q.v<.3)v0=0 // en la raya se está quieto, no se va corriendo de a poquitos
   // Velocidad: la que quiere, sin comerse al de adelante (modelo del conductor inteligente).
   let acc=v0>.05?q._am*(1-(q.v/v0)**(q.v>v0?2:4)):-1.2
@@ -787,7 +787,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   let na=aa+gi
   // Última palabra: nadie se mete en el cuerpo de nadie.
   let mal=choca(q,x,z,na,ax,az,aa)
-  if(mal){cuenta.toques++
+  if(mal){cuenta.toques++;q._bl+=dt
    if(q._g!==2){lugar(v,s,e*(q._u+vv));if(!choca(q,O[0],O[1],na,ax,az,aa)){x=O[0];z=O[1];u=q._u;q._w=0;mal=false}}
    if(mal){q._w=0;q._ac=0;if(q.v>.5)cuenta.frenazos++;q._ld=ld0;nv=max(0,q.v-9*dt);s=q._s;u=q._u;qq=q._q;x=ax;z=az;na=aa;fin=false;gi=0}
   }
@@ -802,7 +802,8 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  function choca(q,x,z,a,ax,az,aa){
   for(let k=0;k<q._nj;k++){const o=A[q._j[k]];if(!o.vivo)continue;const dx=o.x-x,dz=o.z-z;if(dx>2||dx<-2||dz>2||dz<-2)continue
-   const ap=q._g===2&&q._bl>6||o._g===2&&o._bl>6||(q._f===8||o._f===8)&&o.lider===q.lider?.55:q._g===2&&o._g===2&&o._go===q._go&&o._ge===q._ge&&o._q/o._gl<q._q/q._gl||q._cr&&q._g===2&&q._ge===q._go&&q._q<q._gl*.3?.78:1,d=toca(x,z,a,q._hl,q._r*ap,o);if(d<.004&&d<toca(ax,az,aa,q._hl,q._r*ap,o)-1e-7)return true}
+   // Cuánto se aprietan: nada, salvo un perro con su dueño, una familia dando la vuelta, o dos que llevan rato trancados en una unión.
+   const suyo=o.lider===q.lider,ap=(q._f===8||o._f===8)&&suyo?.55:suyo&&q._cr&&(q._g===2||o._g===2)?.5:(q._bl>5||o._bl>5)&&(q._g===2||o._g===2||o._v!==q._v)?.5:q._g===2&&o._g===2&&o._go===q._go&&o._ge===q._ge&&o._q/o._gl<q._q/q._gl||q._cr&&q._g===2&&q._ge===q._go&&q._q<q._gl*.3?.78:1,d=toca(x,z,a,q._hl,q._r*ap,o);if(d<.004&&d<toca(ax,az,aa,q._hl,q._r*ap,o)-1e-7)return true}
   return false
  }
  // ---- cada cuadro
