@@ -29,7 +29,7 @@ export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null
  const ax=new Float64Array(n),az=new Float64Array(n),aa=new Float64Array(n),av=new Float64Array(n),vivo=new Uint8Array(n),gr=new Int32Array(n),id=new Int32Array(n)
  let t=0,ux=1e9,uz=1e9,llega=0;r.donde=[];const anota=(c,q)=>{if(r.donde.length<6)r.donde.push(`${c} t${t.toFixed(1)} ${q.clase} ${q.linea} x${q.x.toFixed(1)} z${q.z.toFixed(1)} s${q._s.toFixed(1)} u${q._u.toFixed(2)} v${q.v.toFixed(2)} g${q._g} ${q.gesto} n${q._n}${q.lider===q._i?'':' sigue'}`)}
  for(let i=0,N=seg/dt|0;i<N;i++){
-  t+=dt;const p=j(t),golpe=hypot(p.x-ux,p.z-uz)>60;if(golpe)llega=18;llega--;ux=p.x;uz=p.z
+  t+=dt;const p=j(t),golpe=hypot(p.x-ux,p.z-uz)>60;if(golpe)llega=48;llega--;ux=p.x;uz=p.z
   F.avanzar(dt,p);r.nMedio+=F.n/N
   for(let k=0;k<n;k++){const q=A[k];if(!q.vivo){vivo[k]=0;continue}
    assert(Number.isFinite(q.x+q.z+q.a+q.v+q.fase+q.giro+q.incl),'número roto en '+q.clase)

@@ -829,7 +829,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   jug.nv=0;for(const v of vias)if(jug.nv<3&&jug.x>v.x0-12&&jug.x<v.x1+12&&jug.z>v.z0-12&&jug.z<v.z1+12){proyectar(v,jug.x,jug.z,jug.v[jug.nv]===v?jug.s[jug.nv]:-1);if(O[6]<12){jug.v[jug.nv]=v;jug.s[jug.nv]=O[4];jug.d[jug.nv++]=O[5]}}
   if(golpe)for(const q of A)q.vivo=false
   // Al llegar de golpe se puebla la calle en unos pocos cuadros, para no trancar ninguno.
-  if(golpe)llegada=16;guardarNinos();contar();nacer(llegada>0);if(llegada>0&&nr)llegada--;contar()
+  if(golpe)llegada=45;guardarNinos();contar();nacer(llegada>0);if(llegada>0&&nr)llegada--;contar()
   for(let k=0;k<pasos;k++){t+=h;if(k)guardarNinos();for(let i=0;i<F.n;i++){const q=A[i];if(!q.vivo)continue;q._dp+=h;if(q._dp>=(abs(q.x-jug.x)>65||abs(q.z-jug.z)>65?.06:.032)){mover(q,q._dp);q._dp=0}avanza(q,h)}}
   F.reloj=t;guardarNinos()
   // Se van donde ya no se ven: pasado el borde, y el grupo completo.
