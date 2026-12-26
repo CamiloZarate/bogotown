@@ -1,3 +1,4 @@
+import {cierre} from './calzadaCerrada.js'
 import {R} from './nivelGrafico.js'
 import {cars, traffic, ubicarAuto, revestirAuto} from './cars.js'
 import {registrarLote, cuposCerca, ocuparCupo, dejarCupo, reponer, reponerTodo} from './cupos.js'
@@ -110,7 +111,7 @@ function opciones(red,p,radio,dx,dz) {
         const desviacion=lado*(w-1.06), holgura=(relleno-.5)*.74
         const X=centroX-v*desviacion+u*holgura, Z=centroZ+u*desviacion+v*holgura
         const d2=(X-p.x)**2+(Z-p.z)**2
-        if (d2<3.7**2 || d2>radio**2 || juntoACruce(red,s,X,Z)) continue
+        if (d2<3.7**2 || d2>radio**2 || cierre.dentro?.(X,Z) || juntoACruce(red,s,X,Z)) continue
         if (manual!==undefined) {
           const vado=manual===1?vado16:vado17, costado=Math.sign(X-centroX)
           if (vado(costado,Z-3) || vado(costado,Z) || vado(costado,Z+3)) continue
