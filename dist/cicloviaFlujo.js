@@ -666,12 +666,12 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   if(q._cr&&q._g===0){
    const falta=e>0?q._nb-q._s:q._s-q._na,yaVolvio=!guia&&g.vivo&&g._v===v&&g._e===-e
    if(falta<34||yaVolvio){
-    pu=max(pu,min(W-.6,1.5));const f=yaVolvio?min(falta,1):falta
+    pu=W-q._r-.06;const f=yaVolvio?min(falta,1):falta
     v0=min(v0,sqrt(.9*.9+1.5*max(0,f-.8)));tope=min(tope,max(0,falta))
     if(f<1.6&&q._u>.45){
-     q._ga=true
+     q._ga=true;if(!q.gesto&&q._can>1)q.gesto=q._i&1?'descansa':'toma'
      const b=v.vuelta;b.v=v;b.s=q._s;b.dir=-e;b.a=atan2(-tx,tz);curva(q,b)
-     if(solo(q)&&hayCampo(q)){q._g=2;q._sP=q._s;q._go=v;q._vu=null;q._sal=-1;q._can=0}else q._can+=dt
+     if(solo(q)&&hayCampo(q)){q._g=2;q._sP=q._s;q.gesto='';q._go=v;q._vu=null;q._sal=-1;q._can=0}else q._can+=dt
     }
    }
   }
@@ -725,11 +725,9 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // A quien da la vuelta a mitad de cuadra se le deja terminar: frenan los que vienen detrás por su izquierda y los de frente.
   if(q._g===0)for(let j=0;j<F.n;j++){
    const o=A[j];if(!o.vivo||o===q||o._v!==v&&o._go!==v)continue
-   // Quien lleva 6 s esperando para dar la vuelta con sus niños saca la mano, y le abren campo.
-   const pide=o._ga&&o._g===0&&o._can>6;if(!pide&&(o._g!==2||o._go!==v||o._ge!==v||o._vu!==null))continue
-   const x=((pide?o._s:o._sP)-q._s)*e,R=pide?o._u:o._u0,mismo=e===(pide?o._e:-o._gd);if(pide&&(x-(mismo?0:R)-q._hl-.9<q.v*q.v/3.2+q.v*.3||q._cr))continue
-   if(x<-1||x>30||q._u>R+.58)continue
-   if(mismo){if((pide||o._q<o._gl*.6)&&x>0)frenar(max(.05,x-q._hl-.95),0,.2)}
+   if(o._g!==2||o._go!==v||o._ge!==v||o._vu!==null)continue
+   const x=(o._sP-q._s)*e,R=o._u0,mismo=e===-o._gd;if(x<-1||x>30||q._u>R+.58)continue
+   if(mismo){if(o._q<o._gl*.6&&x>0)frenar(max(.05,x-q._hl-.95),0,.2)}
    else if(x-R-q._hl>-.4)frenar(max(.05,x-R-q._hl-.55),0,.2)
   }
   for(let i=0;i<n;i++){
@@ -835,7 +833,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    if(jug.peligro>0&&hypot(q.x-jug.x,q.z-jug.z)<47){const g=q.lider;for(let k=g;k<F.n;k++)if(A[k].lider===g)A[k].vivo=false;continue}
    if(q.lider!==i)continue
    const d=hypot(q.x-jug.x,q.z-jug.z),espalda=(q.x-jug.x)*jug.fx+(q.z-jug.z)*jug.fz<-.3*d
-   if(d>alcance(q.x-jug.x,q.z-jug.z,d)*1.07||(q._bl>25||q._can>30&&q._cr)&&d>(espalda?35:90)||jug.peligro>0&&d<60&&espalda){if(q._bl>25)cuenta.atascos++;for(let k=i;k<F.n;k++)if(A[k].lider===i)A[k].vivo=false}}
+   if(d>alcance(q.x-jug.x,q.z-jug.z,d)*1.07||q._bl>25&&d>(espalda?35:90)||q._cr&&q._can>5&&d>(espalda?30:70)||jug.peligro>0&&d<60&&espalda){if(q._bl>25)cuenta.atascos++;for(let k=i;k<F.n;k++)if(A[k].lider===i)A[k].vivo=false}}
   contar()
  }
  function contar(){let n=0;for(let i=0;i<cupo;i++)if(A[i].vivo)n=i+1;F.n=n}
