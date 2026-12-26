@@ -52,6 +52,16 @@ function conPies(q,z){
   for(let k=0;k<3;k++)I.push(poner(z,1,z.I[t+k],d,(u,v)=>[(X+(u*L-a)*e)/L,(Y+(v*L-b)*e)/L]))}
  return {...r,P:Float32Array.from(P),N:Float32Array.from(N),UV:Float32Array.from(UV),J:Uint8Array.from(J),W:Float32Array.from(W),I:Uint32Array.from(I),foto}
 }
+function limpiarCuello(h,ih,cara,piel){
+ const tope=h.rep[3][1]+.035
+ for(let t=0;t<h.I.length;t+=3){
+  const v=[h.I[t],h.I[t+1],h.I[t+2]],s=ih.lista[ih.de[v[0]]];if(s.cuello<.3||v.some(i=>h.P[3*i+1]>tope))continue
+  const u=v.map(i=>h.UV[2*i]*L),w=v.map(i=>h.UV[2*i+1]*L)
+  for(let y=max(0,floor(min(...w))-3);y<min(L,max(...w)+3);y++)for(let x=max(0,floor(min(...u))-3);x<min(L,max(...u)+3);x++){
+   const o=4*(y*L+x),r=cara[o],g=cara[o+1],b=cara[o+2],alto=max(r,g,b),bajo=min(r,g,b);if((alto-bajo)<.2*alto||b>r*.95)for(let k=0;k<3;k++)cara[o+k]=piel[k]
+  }
+ }
+}
 // ---- Una figura: puntos {p,n,uv,j,w,foto,zona}, triángulos y sus dos fotos.
 function figura(f){
  const q=conPies(persona(f.cuerpo,tmp),f.pies&&persona(f.pies,tmp)),h=persona(f.cabeza,tmp),iq=islas(q),ih=f.cabeza===f.cuerpo?iq:islas(h)
@@ -59,7 +69,7 @@ function figura(f){
  const [prenda,cfg]=f.ropa,ropa=prendas[prenda](cfg);ropa.sexo=f.mujer
  const P=ajustar(q,ropa,iq),{foto,mascara}=pintar(q,ropa,iq,piel)
  // Las manos toman el tono de la cara.
- for(const s of iq.lista)if(s.mano>.5){
+ for(const s of iq.lista)if(s.mano>.5||f.cabeza!==f.cuerpo&&s.cabeza+s.cuello>.6&&s.t.length>1000){
   const [a,b,c,d]=s.caja.map((v,k)=>k<2?floor(v*L)-2:ceil(v*L)+2),r=piel.map((v,k)=>v/pielCuerpo[k])
   for(let y=max(0,b);y<min(L,d);y++)for(let x=max(0,a);x<min(L,c);x++)for(let k=0;k<3;k++){const i=4*(y*L+x)+k;foto[i]=min(255,foto[i]*r[k])}
  }
@@ -68,7 +78,8 @@ function figura(f){
  ih.lista.forEach((s,k)=>{
   if(s.cabeza<.9)return
   let r=0,g=0,luz=0;for(const v of s.v){const i=4*(min(L-1,floor(h.UV[2*v+1]*L))*L+min(L-1,floor(h.UV[2*v]*L)));r+=h.foto[i];g+=h.foto[i+1];luz=max(luz,h.foto[i+1])}
-  if(r>2.1*g&&s.t.length<400)boca.add(k)
+  const eje=c=>s.v.map(v=>h.P[3*v+c]),y=eje(1),x=Math.max(...eje(0).map(abs)),ojos=h.rep[4][1]+h.extras.ojos
+  if(r>2.1*g&&s.t.length<400||x<.042&&Math.max(...y)<ojos-.03&&Math.min(...y)>ojos-.13)boca.add(k)
  })
  const cara=f.cabeza===f.cuerpo?foto:Buffer.from(h.foto)
  if(f.tono||f.canas)for(const s of ih.lista)if(s.cabeza>.4||s.cuello>.6){
@@ -76,6 +87,8 @@ function figura(f){
   const [a,b,c,d]=s.caja.map((v,k)=>k<2?floor(v*L)-2:ceil(v*L)+2)
   for(let y=max(0,b);y<min(L,d);y++)for(let x=max(0,a);x<min(L,c);x++){const i=4*(y*L+x);for(let k=0;k<3;k++)cara[i+k]=min(255,cara[i+k]*tono[k])}
  }
+ // El borde de la camisa blanca que quedó pintado en la base del cuello vuelve a ser piel.
+ limpiarCuello(h,ih,cara,piel)
  // Cuerpo sin cabeza y cabeza con cuello, colgada del cuello nuevo.
  const puntos=[],tri=[],mapa=[new Map(),new Map()],paso=[0,1,2].map(k=>q.rep[3][k]-h.rep[3][k])
  const poner=(de,o,I,i)=>{
@@ -86,14 +99,16 @@ function figura(f){
  }
  for(let t=0;t<q.I.length;t+=3){
   const id=[q.I[t],q.I[t+1],q.I[t+2]];if(uno&&boca.has(iq.de[id[0]]))continue
-  const n=id.filter(i=>pesoDe(q,i,[4])>.5).length
-  if(uno||n<3)tri.push(...id.map(i=>poner(P,q,0,i)))
+  // De la cabeza vieja no queda nada, ni las puntas de la quijada.
+  if(uno||!id.some(i=>pesoDe(q,i,[4])>.3||pesoDe(q,i,[3,4])>.5&&q.P[3*i+1]>q.rep[3][1]+.03))tri.push(...id.map(i=>poner(P,q,0,i)))
  }
  if(!uno)for(let t=0;t<h.I.length;t+=3){
   const id=[h.I[t],h.I[t+1],h.I[t+2]];if(boca.has(ih.de[id[0]]))continue
-  if(id.every(i=>pesoDe(h,i,[3,4])>.5))tri.push(...id.map(i=>poner(h.P,h,1,i)))
+  // El cuello entra entero: lo de abajo, un poco por dentro para no asomar sobre la prenda.
+  const s=ih.lista[ih.de[id[0]]];if(s.cabeza+s.cuello>.6&&s.t.length>1000&&id.every(i=>h.P[3*i+1]>h.rep[3][1]-.06)||id.every(i=>pesoDe(h,i,[3,4])>.5))tri.push(...id.map(i=>poner(h.P,h,1,i)))
  }
- if(f.craneo)for(const v of puntos){const w=v.w.reduce((a,x)=>a+(x[0]===4?x[1]:0),0);if(w)for(let c=0;c<3;c++)v.p[c]+=(v.p[c]-q.rep[4][c])*(f.craneo-1)*w}
+ // En las mujeres quedan los dos escotes: el que vino con la cabeza va un poco por dentro.
+ if(f.mujer)for(const v of puntos)if(v.I&&v.w[0][0]!==4){const t=max(0,min(1,(q.rep[3][1]+.012-v.p[1])/.035));v.p[0]*=1-.05*t;v.p[2]=q.rep[3][2]+(v.p[2]-q.rep[3][2])*(1-.05*t)}
  // Mano cerrada sobre un manubrio (o floja al correr): los dedos dan la vuelta a un eje.
  const agarre=[0,0]
  for(const [k,m] of [[0,7],[1,10]]){
