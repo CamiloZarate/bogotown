@@ -4,7 +4,7 @@
 // `pintar` recibe los actores de cicloviaFlujo.js y no crea objetos.
 import {esqueleto,ciclista,tallaBici,sentado,aPie,patinador,patineta} from './cicloviaPoses.js'
 const {abs,atan,atan2,cos,floor,hypot,max,min,sin,sqrt,PI}=Math
-const G=PI*2,paso=t=>t<0?0:t>1?1:t*t*(3-2*t),ANCHO=1024,HUESOS=17,POR_FILA=16
+const G=PI*2,paso=t=>t<0?0:t>1?1:t*t*(3-2*t),ANCHO=1024,HUESOS=17,POR_FILA=16,ESTRENO=8
 const ceder=()=>globalThis.scheduler?.yield?.()??new Promise(r=>setTimeout(r,0))
 
 async function descargar(){
@@ -84,7 +84,8 @@ export async function gente({T,scene,altura,telefono=false,traer=descargar,suelo
   let foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
   if(telefono){const w=foto.width>>1,h=foto.height>>1;foto.close();foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none',resizeWidth:w,resizeHeight:h,resizeQuality:'medium'})}
   const t=new T.Texture(foto);t.format=T.RedFormat;t.flipY=false;t.anisotropy=telefono?1:4;t.needsUpdate=true
-  t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:foto.width,height:foto.height};foto.close()}
+  // En celular no se guarda otra copia de lo que ya está en la GPU (soltar.js).
+  if(telefono)t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:foto.width,height:foto.height};foto.close()}
   return t
  }
  const luz=await lamina(q.luz),tinta=await lamina(q.tinta)
@@ -223,7 +224,7 @@ vec3 girarC(vec3 p,int parte,bool punto){
  }
  tintaPiso.customProgramCacheKey=()=>'ciclovia-piso';liberables.push(tintaPiso)
  const huella=agregar('Ciclovía: contacto',0,CUPO,[tintaPiso],['fuerzaC'],new T.PlaneGeometry(1,1).rotateX(-PI/2));huella.renderOrder=1
- scene.add(raiz)
+ const niveles=[bLejos,bMedia,bCerca]
 
  // ---- Perros: la misma malla y los mismos pasos de perros.js, sólo caminar, trotar y quieto. La correa son los últimos puntos.
  let perros=null
@@ -278,7 +279,7 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
     const a=actores[i];if(!a||!a.vivo||a.clase!=='perro')continue
     const dx=a.x-px,dz=a.z-pz;if(dx*dx+dz*dz>(telefono?1600:8100))continue
     const e=est[i]??={fase:0,v:0,r:null,k:-1,y:0};if(e.k!==a.variante){e.k=a.variante;e.r=RAZAS[floor(azar(a.variante,1)*RAZAS.length)];col.setHex(e.r[3]);e.c=[col.r,col.g,col.b,e.r[4]]}
-    const [cruz,patas,ancho]=e.r,k=cruz/(.6-vientre*(1-patas)),v=a.v||0,p=v<.12?ciclos.quieto:v/(ciclos.paso.zancada*k)>2.9?ciclos.trote:ciclos.paso
+    const cruz=e.r[0],patas=e.r[1],ancho=e.r[2],k=cruz/(.6-vientre*(1-patas)),v=a.v||0,p=v<.12?ciclos.quieto:v/(ciclos.paso.zancada*k)>2.9?ciclos.trote:ciclos.paso
     e.fase=(e.fase+(p.zancada?v*dt/(p.zancada*k):dt/4))%1
     const h=malla.count;if(h>=PERROS)break
     const t=e.fase*p.n,j=floor(t),f0=p.de+j%p.n,f1=p.de+(j+1)%p.n,fk=t-j,y=suelo(a.x,a.z,a.a)-oy,D=malla.userData.datos,h4=h*4
@@ -447,9 +448,8 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
     s.nb=s.nb===undefined?c:s.nb;const sube=s.nb!==c&&!(s.tb>0)
     if(sube){s.vb=s.nb;s.nb=c;s.tb=.25}
     const mz=s.tb>0?1-s.tb/.25:1;if(s.tb>0)s.tb-=dt
-    const L=[bLejos,bMedia,bCerca]
-    meter(L[s.nb],base(e,s.nb),fase,s.rueda,t,s.c3,s.c4,mz<1?mz:s.asoma,0,0,0,0,-1)
-    if(mz<1)meter(L[s.vb],base(e,s.vb),fase,s.rueda,t,s.c3,s.c4,-(1-mz),0,0,0,0,-1)
+    meter(niveles[s.nb],base(e,s.nb),fase,s.rueda,t,s.c3,s.c4,mz<1?mz:s.asoma,0,0,0,0,-1)
+    if(mz<1)meter(niveles[s.vb],base(e,s.vb),fase,s.rueda,t,s.c3,s.c4,-(1-mz),0,0,0,0,-1)
    }
    matriz(x,y,z,a.a,s.bici?s.cuesta:0,s.ladeo,s.bici?s.sec.talla:s.escala)
    dibujarPersona(s,s.f,s.asoma,s.c1,s.c2,s.nivel,(s.casco?1:-1)*(s.f.indice+1),a.clase==='patina')
@@ -474,11 +474,13 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   // Cuadro siguiente: de cerca, los más próximos que quepan en el cupo.
   corteP=hasta(masP,RP);corteB=hasta(masB,RB);corteM=NM?hasta(masM,RM):0
   for(const m of mallas){
-   m.visible=m.count>0;if(!m.count)continue
+   m.visible=m.count>0&&cuenta>ESTRENO;if(!m.count)continue
    m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,m.count*16);m.instanceMatrix.needsUpdate=true
    for(const g of m.userData.datos){g.clearUpdateRanges();g.addUpdateRange(0,m.count*4);g.needsUpdate=true}
   }
  }
- jauria().catch(e=>console.warn('Perros de la ciclovía',e))
+ await jauria().catch(e=>console.warn('Perros de la ciclovía',e))
+ // Entra completa a la escena: así prepararProgramas.js compila todos sus materiales antes de que se vean.
+ scene.add(raiz)
  return {raiz,mallas,figuras,pintar,get memoria(){return memoria},liberar(){scene.remove(raiz);for(const m of mallas)m.dispose();for(const x of liberables)x.dispose()}}
 }

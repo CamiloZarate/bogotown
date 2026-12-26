@@ -42,7 +42,7 @@ const resumen=[]
 for(const telefono of [false,true]){
  const CUANTOS=telefono?30:140
  const scene=new T.Scene(),g=await gente({T,scene,telefono,altura:(x,z)=>.04*x,suelo:(x,z)=>.04*x,traer:async()=>datos()})
- await new Promise(r=>setTimeout(r,400))
+ assert(g.mallas.some(m=>m.name==='Ciclovía: perros'),'Faltan los perros')
  const clases=['bici','biciNino','biciSilla','corre','trota','camina','patina','patineta','perro'],gestos=['','conversa','espera','mira','saluda','toma','descansa','bebe','raro'],camara={position:new T.Vector3(0,1.7,0)}
  const vistas=new Set(),actores=Array.from({length:CUANTOS},()=>({vivo:true,x:0,z:0,a:0,v:0,fase:0,giro:0,gesto:'',lider:0}))
  let n=0
