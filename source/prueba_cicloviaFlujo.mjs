@@ -3,11 +3,11 @@
 //   node source/prueba_cicloviaFlujo.mjs --larga    una hora por escenario y todos los tramos de cicloviaRuta.js, si está
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
-import {flujo,paso,METROS,METROS_RUTA,afluencia} from '../dist/cicloviaFlujo.js'
+import {flujo,paso,regulados,RETIRO,METROS,METROS_RUTA,afluencia} from '../dist/cicloviaFlujo.js'
 const {hypot,sin,cos,abs,max,min,PI}=Math,larga=process.argv.includes('--larga')
 const recta=(...p)=>new Float32Array(p)
 // Una red chica con todo: avenida, te, cruz, codo de 90°, ramal angosto que muere y empalme de punta con punta.
-const cruces=(x,z0,z1,cada)=>{const c=[];let k=0;for(let z=z0;z>z1;z-=cada)c.push({s:z0-z,x,z,ancho:12,nombre:'',principal:k++%2===0});return c}
+const cruces=(x,z0,z1,cada)=>{const c=[];let k=0;for(let z=z0;z>z1;z-=cada)c.push({s:600-z,x,z,ancho:12,nombre:'',principal:k++%2===0});return c}
 export const REDCITA=[
  {id:'a',tramo:3,p:recta(0,600,0,0),ancho:3.6,cruces:cruces(0,480,40,110)},
  {id:'b',tramo:3,p:recta(0,0,4,-300,40,-600),ancho:4.2,cruces:[]},
@@ -25,7 +25,7 @@ function cuerpos(p,q){
 // Corre y mide. `j(t)` mueve al jugador.
 export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null,cada=3}){
  const F=flujo({lineas,semilla,cupo,hora,altura}),A=F.actores,n=A.length
- const r={choques:0,fuera:0,salto:0,acel:0,giro:0,cerca:9,vistos:0,rojo:0,persona:9,quietos:0,muestras:0,huella:0,nMedio:0,giros:0,naceCerca:0,F}
+ const r={choques:0,fuera:0,salto:0,acel:0,giro:0,cerca:9,vistos:0,rojo:0,raya:0,persona:9,quietos:0,muestras:0,huella:0,nMedio:0,giros:0,naceCerca:0,F}
  const ax=new Float64Array(n),az=new Float64Array(n),aa=new Float64Array(n),av=new Float64Array(n),vivo=new Uint8Array(n),gr=new Int32Array(n),id=new Int32Array(n)
  let t=0,ux=1e9,uz=1e9,llega=0;r.donde=[];const anota=(c,q)=>{if(r.donde.length<6)r.donde.push(`${c} t${t.toFixed(1)} ${q.clase} ${q.linea} x${q.x.toFixed(1)} z${q.z.toFixed(1)} s${q._s.toFixed(1)} u${q._u.toFixed(2)} v${q.v.toFixed(2)} g${q._g} ${q.gesto} n${q._n}${q.lider===q._i?'':' sigue'}`)}
  for(let i=0,N=seg/dt|0;i<N;i++){
@@ -42,7 +42,7 @@ export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null
   }
   if(i%cada)continue
   for(let k=0;k<n;k++)if(A[k].vivo){const p1=A[k]
-   for(let m=k+1;m<n;m++)if(A[m].vivo&&abs(A[m].x-p1.x)<2&&abs(A[m].z-p1.z)<2&&cuerpos(p1,A[m])<(A[m].clase==='perro'&&A[m].lider===p1.lider?-.13:-.02)){r.choques++;anota('choque',p1);anota('con',A[m])}
+   for(let m=k+1;m<n;m++)if(A[m].vivo&&abs(A[m].desnivel-p1.desnivel)<2.5&&abs(A[m].x-p1.x)<2&&abs(A[m].z-p1.z)<2&&cuerpos(p1,A[m])<(A[m].clase==='perro'&&A[m].lider===p1.lider?-.13:-.02)){r.choques++;anota('choque',p1);anota('con',A[m])}
    r.persona=min(r.persona,hypot(p1.x-p.x,p1.z-p.z))
    // Dentro de la calzada: la franja de cualquier línea más el bordillo redondo de las esquinas.
    let ok=false;for(const l of lineas){for(let i=2;i<l.p.length&&!ok;i+=2)if(segmento(p1.x,p1.z,l.p[i-2],l.p[i-1],l.p[i],l.p[i+1])<max(ancho(l,i/2),ancho(l,i/2-1))+.12)ok=true;if(ok)break}
@@ -50,7 +50,12 @@ export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null
    r.huella=(r.huella*31+p1.x*1000|0)|0
   }
   // Nadie dentro de un cruce con carros mientras pasan los carros (4 s de despeje).
-  for(const l of F.vias)for(const h of l.hitos)if(h.tipo===0&&!paso(h.c,F.reloj)&&!paso(h.c,F.reloj-4.5))for(const q of A)if(q.vivo&&q.linea===l.id&&abs(q._s-h.s)<h.semi-.5&&q._g!==2){r.rojo++;anota('rojo',q)}
+  for(const l of F.vias)for(const g of regulados(l.src)){const c=g.c,ab=paso(c,F.reloj),hace=paso(c,F.reloj-5)
+   for(const q of A)if(q.vivo&&q._v===l&&q._g!==2){
+    if(!ab&&!hace&&q._s>g.desde+.5&&q._s<g.hasta-.5){r.rojo++;anota('rojo',q)}
+    // Quien espera queda detrás de la cinta: ni en mitad de la avenida ni con la rueda delantera pasada.
+    if(q.v<.05&&q.quieto>1){const nariz=q._s+q._e*FORMA[q.clase][0];if(q._s>g.desde-RETIRO&&q._s<g.hasta+RETIRO||(q._e>0?nariz>g.desde-RETIRO&&q._s<g.desde:nariz<g.hasta+RETIRO&&q._s>g.hasta)){r.raya++;anota('raya',q)}}
+   }}
  }
  return r
 }
@@ -59,10 +64,10 @@ const ancho=(l,k)=>l.anchos?.length?l.anchos[k]:l.ancho
 function esquina(lineas,q){for(const l of lineas)for(let i=0;i<l.p.length;i+=2)if(hypot(q.x-l.p[i],q.z-l.p[i+1])<ancho(l,i/2)*1.42+2.6)return true
  for(let a=0;a<lineas.length;a++)for(let b=a+1;b<lineas.length;b++){let m=0;for(const l of [lineas[a],lineas[b]]){let d=1e9;for(let i=2;i<l.p.length;i+=2)d=min(d,segmento(q.x,q.z,l.p[i-2],l.p[i-1],l.p[i],l.p[i+1]));if(d<l.ancho+2.6)m++}if(m===2)return true}
  return false}
-const cuenta=r=>`choques ${r.choques} fuera ${r.fuera} salto ${r.salto.toFixed(3)} acel ${r.acel.toFixed(1)} giro ${r.giro.toFixed(2)} rojo ${r.rojo} nace≥${r.cerca.toFixed(0)}(${r.naceCerca}) jug ${r.persona.toFixed(2)} n ${r.nMedio.toFixed(0)} quietos ${(100*r.quietos/r.muestras).toFixed(0)}% ${JSON.stringify(r.F.cuenta)}`
+const cuenta=r=>`choques ${r.choques} fuera ${r.fuera} salto ${r.salto.toFixed(3)} acel ${r.acel.toFixed(1)} giro ${r.giro.toFixed(2)} rojo ${r.rojo} raya ${r.raya} nace≥${r.cerca.toFixed(0)}(${r.naceCerca}) jug ${r.persona.toFixed(2)} n ${r.nMedio.toFixed(0)} quietos ${(100*r.quietos/r.muestras).toFixed(0)}% ${JSON.stringify(r.F.cuenta)}`
 export function juzgar(r,n){
  console.log(n.padEnd(26),cuenta(r))
- assert.equal(r.choques,0,n+': se sobreponen');assert.equal(r.fuera,0,n+': se salen de la calzada');assert.equal(r.rojo,0,n+': cruzan con los carros pasando')
+ assert.equal(r.choques,0,n+': se sobreponen');assert.equal(r.fuera,0,n+': se salen de la calzada');assert.equal(r.rojo,0,n+': cruzan con los carros pasando');assert.equal(r.raya,0,n+': esperan pasados de la raya')
  assert(r.salto<.02,n+': salto de posición '+r.salto);assert(r.acel<9.6,n+': salto de velocidad '+r.acel);assert(r.giro<3.4,n+': giro brusco '+r.giro);assert.equal(r.naceCerca,0,n+': aparece gente a la vista')
 }
 if(import.meta.url==='file://'+process.argv[1]){
