@@ -78,7 +78,7 @@ export function casar(red,l,{paso=25,sigma=6,radio=45,beta=8,salto=26,ciclo=fals
  for(const c of capas[0])c.v=c.costo
  for(let k=1;k<capas.length;k++){
   const rec=total/n
-  if(!capas[k].length||!capas[k-1].length)throw Error('Sin calle cerca a los '+round(total*k/n)+' m')
+  if(!capas[k].length||!capas[k-1].length)throw Error('Sin calle cerca de '+enLinea(l,sl,total*k/n).slice(0,2).map(round))
   for(const c of capas[k-1]){
    const {dist,prev}=alcance(nodos,c,rec*3+120)
    for(const q of capas[k]){
