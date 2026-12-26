@@ -321,7 +321,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    lugar(v,sx,sen*ux);const f=FORMA[x[0]]
    for(const q of A)if(q.vivo){const a=q.x-O[0],b=q.z-O[1],rq=a*a+b*b;if(rq<900){const ad=(a*O[2]+b*O[3])*sen,la=(-a*O[3]+b*O[2])*sen,j=q._e*(q._v===v?1:0)
      if(rq<6||abs(la)<f[1]+q._r+.25&&(ad>0?ad<f[0]+q._hl+1+max(0,(golpe?min(cr,v1):cr)-q.v*(q._v===v&&q._e===sen?1:0))*(golpe?1.3:2.2)+cr*(golpe?.25:.4):-ad<f[0]+q._hl+1+max(0,q.v-cr)*2.2+q.v*.4))return 0}}
-   if(jug.hay&&hypot(O[0]-jug.x,O[1]-jug.z)<(jug.peligro>0?55:14))return 0
+   if(jug.hay&&hypot(O[0]-jug.x,O[1]-jug.z)<(jug.peligro>0?62:10))return 0
    if(solidos)for(const o of solidos)if(hypot((o.X===undefined?o.x:(o.x+o.X)/2)-O[0],(o.X===undefined?o.z:(o.z+o.Z)/2)-O[1])<(o.r??.4)+1.6+(o.X===undefined?0:hypot(o.X-o.x,o.Z-o.z)/2))return 0
   }
   let guia=-1,hechos=0;grupos=grupos%30000+1
@@ -512,7 +512,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   return -1
  }
  // Donde el ramal muere en una te, los de la izquierda giran a la izquierda y los de la derecha, a la derecha: nadie se cruza.
- function porLado(q,n){let m=q._sal,mejor=9;const izq=q._u<anchoEn(q._v,q._s)*.5;for(let k=0;k<n.brazos.length;k++){const b=n.brazos[k];if(b.v===q._v)continue;const g=angulo(b.a-q.a),c=abs(abs(g)-1.57)+(g<0===izq?0:4);if(c<mejor){mejor=c;m=k}}return m}
+ function porLado(q,n){let m=q._sal,mejor=9;const izq=q._u<anchoEn(q._v,q._s)*.5;for(let k=0;k<n.brazos.length;k++){const b=n.brazos[k];if(b.v===q._v)continue;const g=angulo(b.a-q.a);if(abs(g)>2.3)continue;const c=abs(abs(g)-1.57)+(g<0===izq?0:4);if(c<mejor){mejor=c;m=k}}return m}
  const peso=(b,a,q)=>{const e=abs(angulo(b.a-a));return e<.6?6:e<2.3?1:0}
  // ---- choque de dos cuerpos: distancia entre dos segmentos con su grosor
  function toca(x,z,a,hl,r,o){
@@ -533,7 +533,6 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   const n=vecinos(q,tx,tz)
   q.pend+=((q._g===2?0:pendiente(v,q._s)*e)-q.pend)*min(1,dt*1.5)
   let v0=q._c*pesoPend(q,q.pend),tope=1e9 // tope: metros hasta donde hay que quedar detenido
-  if(jug.peligro>0){v0*=1.12}
   // Curvas de la vía.
   if(q._g<2&&rueda)for(let k=1;k<=4;k++){const m=k*k*1.1,i=topa(round((q._s+e*m)/v.H),0,v.N-1),c=abs(v.kap[i]);if(c>.02)v0=min(v0,sqrt(q._al/c+1.6*m))}
   // Lo que viene: cruce con carros, unión con otro ramal o la punta.
@@ -618,8 +617,8 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    if(q._pa===1){pu=W-q._r-.06;v0=min(v0,abs(q._u-pu)<.35?0:1.8+abs(q._u-pu));if(q.v<.06){q._pa=2;q.gesto=q._f<3||q._f===6?'toma':'descansa'}}
    else if(q._pa===2){pu=q._u;v0=0;q._rt-=dt;if(q._rt<0){let libre=true;for(let i=0;i<n;i++)if(ND[i]<.5&&ND[i]>-13&&NV[i]>1&&abs(NL[i])<1.1&&-ND[i]<NV[i]*2.2)libre=false;if(libre){q._pa=0;q._as=entre(240,1200);q.gesto=''}}}
   }
-  // Huirle al carro que quedó adentro: a la orilla y lejos.
-  if(jug.peligro>0&&hypot(q.x-jug.x,q.z-jug.z)<48)pu=W-q._r-.05
+  // Un carro que quedó adentro: se orillan y nadie se le acerca a menos de 50 m; los que él alcance ya no están (ver avanzar).
+  if(jug.peligro>0){const dx=jug.x-q.x,dz=jug.z-q.z,d=hypot(dx,dz);if(d<80&&dx*tx+dz*tz>0&&q._g!==2){pu=W-q._r-.05;tope=min(tope,max(0,d-54))}}
   // Los niños serpentean suave; el resto apenas se mece.
   q._ze+=dt*q.v*(q._f===1?.55:.3);const ond=q._g===0&&q.v>.8&&q._pa===0?(q._f===1?.3*sin(q._ze):q._f===0&&q.bici<2?.07*sin(q._ze):0):0
   q._p=topa(pu+ond,min(.36,W*.4),max(.4,W-q._r-.05))
@@ -735,9 +734,11 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   for(let k=0;k<pasos;k++){t+=h;for(let i=0;i<F.n;i++){const q=A[i];if(!q.vivo)continue;q._dp+=h;if(q._dp>=(abs(q.x-jug.x)>65||abs(q.z-jug.z)>65?.06:.032)){mover(q,q._dp);q._dp=0}avanza(q,h)}}
   F.reloj=t
   // Se van donde ya no se ven: pasado el borde, y el grupo completo.
-  for(let i=0;i<F.n;i++){const q=A[i];if(!q.vivo||q.lider!==i)continue
+  for(let i=0;i<F.n;i++){const q=A[i];if(!q.vivo)continue
+   if(jug.peligro>0&&hypot(q.x-jug.x,q.z-jug.z)<47){const g=q.lider;for(let k=g;k<F.n;k++)if(A[k].lider===g)A[k].vivo=false;continue}
+   if(q.lider!==i)continue
    const d=hypot(q.x-jug.x,q.z-jug.z),espalda=(q.x-jug.x)*jug.fx+(q.z-jug.z)*jug.fz<-.3*d
-   if(d>alcance(q.x-jug.x,q.z-jug.z,d)*1.07||q._bl>25&&d>70&&espalda||jug.peligro>0&&d>45&&espalda){if(q._bl>25)cuenta.atascos++;for(let k=i;k<F.n;k++)if(A[k].lider===i)A[k].vivo=false}}
+   if(d>alcance(q.x-jug.x,q.z-jug.z,d)*1.07||q._bl>25&&d>70&&espalda||jug.peligro>0&&d<60&&espalda){if(q._bl>25)cuenta.atascos++;for(let k=i;k<F.n;k++)if(A[k].lider===i)A[k].vivo=false}}
   contar()
  }
  function contar(){let n=0;for(let i=0;i<cupo;i++)if(A[i].vivo)n=i+1;F.n=n}
