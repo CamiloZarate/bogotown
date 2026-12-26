@@ -108,6 +108,10 @@ function preparar(l){
  }
  // Los estrechamientos se anuncian: el ancho útil baja 12 cm por metro, para que la gente se acomode antes.
  for(let i=1;i<n;i++)wa[i]=min(wa[i],wa[i-1]+.12*h);for(let i=n-2;i>=0;i--)wa[i]=min(wa[i],wa[i+1]+.12*h)
+ // Un pico que va y se devuelve en unos metros (ajuste del trazado) se corta derecho.
+ for(let i=7;i<n-7;i++)if((qx[i+6]-qx[i-6])**2+(qz[i+6]-qz[i-6])**2<43*h*h){
+  let j=i,m=1e9;for(let k=i;k<min(n-7,i+8);k++){const d=(qx[k+6]-qx[k-6])**2+(qz[k+6]-qz[k-6])**2;if(d<m){m=d;j=k}}
+  const a=j-7,b=j+7;for(let k=a+1;k<b;k++){const f=(k-a)/(b-a);qx[k]=qx[a]+f*(qx[b]-qx[a]);qz[k]=qz[a]+f*(qz[b]-qz[a])}i=b}
  for(let pasada=0;pasada<2;pasada++){
   if(pasada)enderezar(qx,qz,wa,n,h)
   for(let i=0;i<n;i++){sx[i+1]=sx[i]+qx[i];sz[i+1]=sz[i]+qz[i]}
