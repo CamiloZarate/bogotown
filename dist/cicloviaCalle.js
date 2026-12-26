@@ -32,6 +32,20 @@ export const PASO_BICIS=40,PASO_CARROS=20
 /** Ciclo propio del cruce mientras no se entregue el de cicloviaFlujo.js: true si pasan las bicicletas. */
 export const pasoPropio=(c,t)=>((t+(hash(c.x,c.z)%60))%(PASO_BICIS+PASO_CARROS))<PASO_BICIS
 
+// Las bicicletas esperan detrás de la cebra y de su línea: metros desde el borde de la calle que cruza hasta la cinta.
+export const RETIRO=6.6
+/** Cruces regulados tan seguidos que entre uno y otro no cabe la espera (las dos calzadas de una avenida) son uno solo, con el
+ *  ciclo del primero: {c,desde,hasta} en metros de la línea. */
+export function regulados(l){
+ const g=[]
+ for(const c of l.cruces??[]){
+  if(!c.principal)continue
+  const a=c.s-(c.ancho||8)/2,b=c.s+(c.ancho||8)/2,u=g.at(-1)
+  if(u&&a-u.hasta<2*RETIRO+4)u.hasta=max(u.hasta,b);else g.push({c,desde:a,hasta:b})
+ }
+ return g
+}
+
 // ---------------------------------------------------------------------------
 // Punto y rumbo a `s` metros del comienzo de una línea.
 const Q={x:0,z:0,u:0,v:0,ancho:0,desnivel:0}
@@ -41,6 +55,7 @@ function largos(l){
  for(let i=1;i<n;i++)c[i]=c[i-1]+hypot(p[2*i]-p[2*i-2],p[2*i+1]-p[2*i-1])
  return c
 }
+const juntos=new WeakMap(),grupos=l=>{let g=juntos.get(l);if(!g)juntos.set(l,g=regulados(l));return g}
 const medidas=new WeakMap()
 function medida(l){let m=medidas.get(l);if(!m)medidas.set(l,m=largos(l));return m}
 export function punto(l,s,q=Q){
@@ -72,11 +87,11 @@ export function planear(l,s0,s1,altura,{telefono=false}={}){
  for(const s of [s0,(s0+s1)/2,min(n,s1)]){punto(l,s,q);if(bloqueo(q.x,q.z,1.5,null,false)===2)return null}
  const clave=texto(String(l.id??''))+round(l.p[0]),turno=TURNO[l.tramo?.id]??TURNO['TRM'+String(l.tramo?.id??'').padStart(2,'0')]??[17,6,4]
  const poner=(que,x,z,a,extra)=>cosas.push({que,x,z,a,...extra})
- const libre=(s,margen=0)=>!cruces.some(c=>abs(c.s-s)<(c.ancho||8)/2+margen)
+ const mios=grupos(l),libre=(s,margen=0)=>!mios.some(g=>s>g.desde-RETIRO-margen&&s<g.hasta+RETIRO+margen)&&!cruces.some(c=>abs(c.s-s)<(c.ancho||8)/2+margen)
  // Conos sobre el eje, separando los sentidos, y cada tanto una valla de aviso en la misma fila.
  const cada=(l.ancho||4)<3.4?CONO*2:CONO
  for(let i=ceil(s0/cada);i*cada<s1;i++){
-  const s=i*cada;if(s<4||s>n-4||!libre(s,6))continue
+  const s=i*cada;if(s<4||s>n-4||!libre(s,4))continue
   punto(l,s,q);const h=hash(clave,i),a=atan2(q.u,-q.v),desnivel=q.desnivel
   if(q.ancho<2)continue
   if(i%round(AVISO/cada)===3){
@@ -88,9 +103,9 @@ export function planear(l,s0,s1,altura,{telefono=false}={}){
   if(c.s<s0||c.s>=s1)continue
   punto(l,c.s,q)
   const u=q.u,v=q.v,a=atan2(u,-v),ancho=c.ancho||8,h=hash(clave,c.s,7),lados=c.lados??3,semi=q.ancho
-  if(c.principal)cruce(c,ancho,h)
-  else{const x=q.x,z=q.z;for(const lado of [1,-1])if(lados&(lado>0?1:2))bocacalle(c,x,z,u,v,ancho,lado,h,semi)}
+  if(!c.principal){const x=q.x,z=q.z;for(const lado of [1,-1])if(lados&(lado>0?1:2))bocacalle(c,x,z,u,v,ancho,lado,h,semi)}
  }
+for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)cruce(g,hash(clave,g.c.s,7))
  puestos()
  return {cosas,gente,cerradas,solidos}
 
@@ -146,11 +161,11 @@ export function planear(l,s0,s1,altura,{telefono=false}={}){
   if(L>6&&h%90<de)gente.push({quien:h%3?3+(h>>>5)%2:(h>>>6)%3,x:X-nx*1.5+u*(A+L*.3),z:Z-nz*1.5+v*(A+L*.3),a:mira,gesto:(h>>>7)%3?0:1})
  }
  // Cruce regulado: las bicicletas esperan detrás de la cinta mientras pasan los carros.
- function cruce(c,ancho,h){
+ function cruce({c,desde,hasta},h){
   for(const d of [-1,1]){
-   const k=ancho/2+3.4
-   if(c.s+k*d<2||c.s+k*d>n-2)continue
-   punto(l,c.s+k*d,q)
+   const S=d>0?hasta+RETIRO:desde-RETIRO
+   if(S<2||S>n-2)continue
+   punto(l,S,q)
    const X0=q.x,Z0=q.z,U=q.u,V=q.v,Nx=-V,Nz=U,mira=atan2(-U*d,V*d),semi=q.ancho,desnivel=q.desnivel
    const D=[1,-1].map(m=>min(semi-.3,(sardinel(X0,Z0,Nx*m,Nz*m,.8,semi+3)??semi)-.45))
    const P=[[D[0],'cono'],[0,'cono'],[-D[1],'cono']]
@@ -176,7 +191,7 @@ export function planear(l,s0,s1,altura,{telefono=false}={}){
    for(const lado of lados){
     let puestos=0,ultimo=-9
     for(let s=centro-24;s<centro+24&&puestos<cuantos;s+=1){
-     if(s-ultimo<3.4||s<6||s>n-6||!libre(s,7))continue
+     if(s-ultimo<3.4||s<6||s>n-6||!libre(s,4))continue
      punto(l,s,q)
      if(abs(q.desnivel)>.4)continue
      const u=q.u,v=q.v,semi=q.ancho,nx=-v*lado,nz=u*lado,e=sardinel(q.x,q.z,nx,nz,max(1,semi*.6),semi+5);if(e===null)continue
@@ -332,6 +347,8 @@ function carpa(o,tela,cenefa,cerca,paredes=true){
   // El techo cae en curva: tendido abajo y empinado hacia la punta.
   o.paño(tela,[c,H+C,d],[a,H+C,b],[f,H+C+.26,g],[h,H+C+.26,j]);o.paño(tela,[h,H+C+.26,j],[f,H+C+.26,g],[0,P,0])
   o.cartel(cenefa,[[c,H,d],[a,H,b],[a,H+C,b],[c,H+C,d]])
+  // Por dentro la cenefa es tela lisa: el letrero no se lee al revés.
+  const m=.985;o.paño(tela,[a*m,H,b*m],[c*m,H,d*m],[c*m,H+C,d*m],[a*m,H+C,b*m])
  }
  if(cerca)for(const [a,b] of [[[-W,H+.05,-W],[W,H+.32,-W]],[[-W,H+.32,-W],[W,H+.05,-W]],[[-W,H+.05,W],[W,H+.32,W]],[[-W,H+.32,W],[W,H+.05,W]]])o.barra(0xaeb0b2,a,b,.009,4)
  if(!paredes)return
