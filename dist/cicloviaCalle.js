@@ -78,10 +78,10 @@ export function* planeo(l,s0,s1,otras=[]){
  const poner=(que,x,z,a,extra)=>cosas.push({que,x,z,a,...extra})
  const mios=grupos(l),libre=(s,margen=0)=>!mios.some(g=>s>g.desde-RETIRO-margen&&s<g.hasta+RETIRO+margen)&&!cruces.some(c=>abs(c.s-s)<(c.ancho||8)/2+margen)
  // Donde dos ramales se juntan, lo de uno no puede quedar en el carril del otro.
- const ajena=(x,z)=>otras.some(o=>{
+ const ajena=(x,z,aire=.3)=>otras.some(o=>{
   if(o===l)return false
   const p=o.p;for(let i=2;i<p.length;i+=2){
-   const a=p[i-2],b=p[i-1],dx=p[i]-a,dz=p[i+1]-b,r=(o.anchos?.[i>>1]??o.ancho??4)+.3
+   const a=p[i-2],b=p[i-1],dx=p[i]-a,dz=p[i+1]-b,r=(o.anchos?.[i>>1]??o.ancho??4)+aire
    if(x<min(a,p[i])-r||x>max(a,p[i])+r||z<min(b,p[i+1])-r||z>max(b,p[i+1])+r)continue
    const t=max(0,min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)));if(hypot(x-a-dx*t,z-b-dz*t)<r)return true
   }
@@ -114,6 +114,7 @@ export function* planeo(l,s0,s1,otras=[]){
   if(!c.principal){const x=q.x,z=q.z;for(const lado of [1,-1])if(lados&(lado>0?1:2)){yield;bocacalle(c,x,z,u,v,ancho,lado,h,semi)}}
  }
  for(const g of mios)if((g.desde+g.hasta)/2>=s0&&(g.desde+g.hasta)/2<s1)for(const d of [-1,1]){yield;cruce(g,d,hash(clave,g.c.s,7))}
+ for(const [s,d] of [[1.5,-1],[n-1.5,1]])if(s>=s0&&s<s1)punta(s,d)
  yield* puestos()
  for(const [x,z,a,tramo] of RECREOVIA){
   if(l.tramo?.id!==tramo)continue
@@ -129,6 +130,14 @@ export function* planeo(l,s0,s1,otras=[]){
  return {cosas,gente,cerradas,solidos}
 
  function capsula(x,z,a,l2,r){const X=cos(a)*l2,Z=sin(a)*l2;return {x:x-X,z:z-Z,X:x+X,Z:z+Z,r}}
+ // Donde la ciclovía empieza o termina sin empalmar con otra: valla hacia los carros y conos a los lados, con paso para salir.
+ function punta(s,d){
+  punto(l,s,q);if(ajena(q.x,q.z,30)||via(q.x+q.u*d*6,q.z+q.v*d*6)>-.3)return
+  const {x,z,u,v,desnivel}=q,w=q.ancho-.35,a=atan2(u*d,-v*d)
+  poner('valla3',x,z,a,{desnivel});solidos.push(capsula(x,z,a,.62,.12))
+  for(const o of w>3?[-w,-w*.55,w*.55,w]:[-w,w])poner('cono',x-v*o,z+u*o,o*9,{desnivel})
+  cerradas.push({x,z,a,ancho:2*w,x0:x+v*w,z0:z-u*w,x1:x-v*w,z1:z+u*w,s,linea:l.id,nombre:'Punta'})
+ }
  // Calle que llega por un lado: doble cinta de sardinel a sardinel, un par de vallas y conos.
  function bocacalle(c,x,z,u,v,ancho,lado,h,semi){
   const nx=-v*lado,nz=u*lado
@@ -154,17 +163,23 @@ export function* planeo(l,s0,s1,otras=[]){
    return
   }
   // Si llega tan sesgada o tan ancha que ahí no cabe, sobre la boca: una hilera que sigue el borde de la ruta.
-  let hilera=[],L=0
-  const listo=()=>{if(L>1.6)cerrar(hilera,L,nx,nz,c,h,false);hilera=[];L=0}
-  for(let k=-ancho/2-4;k<=ancho/2+4;k+=.6){
-   const s=c.s+k;if(s<0||s>n)continue
-   punto(l,s,q);const d=(q.ancho+.75)*lado,X=q.x-q.v*d,Z=q.z+q.u*d
-   if(via(X,Z)>-.02){listo();continue}
-   const p=hilera.at(-1),t=p?hypot(X-p[0],Z-p[1]):0
-   if(p&&t<.25)continue
-   hilera.push([X,Z]);L+=t
+  // En una avenida ancha la calle sesgada desemboca más adelante o más atrás: se busca otra vez con más holgura.
+  for(const holgura of [4,17]){
+   let hilera=[],L=0,mejor=null
+   const listo=()=>{if(L>1.6){const [a,b]=hilera[hilera.length>>1],f=hypot(a-x,b-z);if(holgura<9)cerrar(hilera,L,nx,nz,c,h,false);if(!mejor||f<mejor.f)mejor={hilera,L,f}}hilera=[];L=0}
+   for(let k=-ancho/2-holgura;k<=ancho/2+holgura;k+=.6){
+    const s=c.s+k;if(s<0||s>n)continue
+    punto(l,s,q);const d=(q.ancho+.75)*lado,X=q.x-q.v*d,Z=q.z+q.u*d
+    if(via(X,Z)>-.02){listo();continue}
+    const p=hilera.at(-1),t=p?hypot(X-p[0],Z-p[1]):0
+    if(p&&t<.25)continue
+    hilera.push([X,Z]);L+=t
+   }
+   listo()
+   if(!mejor)continue
+   if(holgura>9)cerrar(mejor.hilera,mejor.L,nx,nz,c,h,false)
+   return
   }
-  listo()
  }
  // ¿La valla caería sobre la ruta? (donde la calle llega de lado y la línea dobla)
  function pisa(x,z,X,Z,s){

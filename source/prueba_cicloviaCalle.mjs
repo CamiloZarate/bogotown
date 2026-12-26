@@ -48,8 +48,10 @@ try{
 
  // --- Lo que se planea, toda la línea de una vez.
  const altura=()=>10,plan=planear(linea,0,600.1)
- assert.equal(plan.cerradas.length,2,'dos bocacalles cerradas')
- for(const c of plan.cerradas){
+ const puntas=plan.cerradas.filter(c=>c.nombre==='Punta'),bocas=plan.cerradas.filter(c=>c.nombre!=='Punta')
+ assert.equal(bocas.length,2,'dos bocacalles cerradas');assert.equal(puntas.length,2,'las dos puntas, donde la calle sigue')
+ assert.equal(planear(linea,0,600.1,[linea,{id:'otra',ancho:3.6,p:new Float32Array([-90,-605,90,-605])}]).cerradas.filter(c=>c.nombre==='Punta').length,1,'donde empalma con otra ciclovía no hay valla')
+ for(const c of bocas){
   assert.ok(c.x<-4.5&&c.x>-13,'la valla va en la bocacalle, no en la calzada')
   assert.ok(c.ancho>6&&c.ancho<7.4,'cubre la calle de lado a lado: '+c.ancho)
  }
