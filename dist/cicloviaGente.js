@@ -4,7 +4,7 @@
 // `pintar` recibe los actores de cicloviaFlujo.js y no crea objetos.
 import {esqueleto,ciclista,tallaBici,sentado,aPie,patinador,patineta} from './cicloviaPoses.js'
 const {abs,atan,atan2,cos,floor,hypot,max,min,sin,sqrt,PI}=Math
-const G=PI*2,paso=t=>t<0?0:t>1?1:t*t*(3-2*t),ANCHO=1024,HUESOS=17,POR_FILA=16
+const G=PI*2,paso=t=>t<0?0:t>1?1:t*t*(3-2*t),ANCHO=1024,HUESOS=17,POR_FILA=16,ESTRENO=8
 const ceder=()=>globalThis.scheduler?.yield?.()??new Promise(r=>setTimeout(r,0))
 
 async function descargar(){
@@ -20,11 +20,11 @@ export function abrir(datos){
  return q
 }
 // ---- Ropa y pinturas (sRGB). Colores que se ven un domingo en la Séptima: mucho negro, azul, rojo y verde lima.
-const CAMISETA=[0xa8323a,0x2c5590,0xdedcd5,0x23262c,0xc9cf4a,0x3a7d5a,0xcf7638,0x6d9cc4,0x6b2d42,0xd9d9d4,0x2f3d5a,0xb8607c,0x7d8790,0x2e6b69,0x26292f,0xe4e4e0,0x4b4f57,0x8fa7b5,0x1f2f4a]
+const CAMISETA=[0xa8323a,0x2c5590,0xdedcd5,0x23262c,0xb3b94a,0x3a7d5a,0xcf7638,0x6d9cc4,0x6b2d42,0xd9d9d4,0x2f3d5a,0xb8607c,0x7d8790,0x2e6b69,0x26292f,0xe4e4e0,0x4b4f57,0x8fa7b5,0x1f2f4a]
 const PANTALON=[0x34373d,0x3a4150,0x3d4a63,0x55595f,0x2f3136,0x696d73,0x36507a,0x6b4560,0x7b8087]
 const PINTURA=[0x17191d,0xc4202a,0x1a55a8,0xe9e9e6,0x2e7f4f,0xe06a1c,0x6fb2d6,0xd9c326,0x7a7f86,0x7c2a50]
 const CASCO=[0xeeeeea,0x1b1c20,0xc4232b,0x1f5fb4,0xd6e03a,0x8b9096,0xe8e8e4,0x20222a]
-const NINOS=[0xd0527d,0x3a78b5,0xdcb63a,0x4a9a66,0xcf5f3c,0x7f5aa3,0x4aa3a8,0xd9d9d4]
+const NINOS=[0xd0527d,0x3a78b5,0xcfa93a,0x4a9a66,0xcf5f3c,0x7f5aa3,0x4aa3a8,0xd9d9d4]
 const azar=(v,k)=>{let h=Math.imul(v+k*7919+17,2654435761);h^=h>>>15;h=Math.imul(h,1597334677);return ((h^h>>>13)>>>0)/4294967296}
 const de=(lista,v,k)=>lista[floor(azar(v,k)*lista.length)]
 
@@ -60,31 +60,40 @@ vec3 colorC(float c){return vec3(floor(c/65536.),mod(floor(c/256.),256.),mod(c,2
 `
 const TRAMA=`if(abs(asomaC)<.999){float r=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(asomaC>0.?r>asomaC:r<=1.+asomaC)discard;}
 `
-export async function gente({T,scene,altura,telefono=false,traer=descargar,suelo}){
+// En estas clases va un niño: solo en su bicicleta o en la silla de un adulto. A pie, en patines y en patineta sólo hay adultos.
+// Quien reparta a la gente los retira cerca de carros y tiros.
+export const esNino=a=>a.clase==='biciNino'||a.clase==='biciSilla'
+// Si algo falla a medio camino, se suelta lo que alcanzó a crearse.
+export async function gente(opciones){
+ const liberables=[]
+ try{return await armar(opciones,liberables)}catch(e){for(const x of liberables)x.dispose();throw e}
+}
+async function armar({T,scene,altura,telefono=false,traer=descargar,suelo},liberables){
  // Los pies van sobre lo que dibuja la calle, que está más arriba que el relieve.
  if(!suelo){const {piso}=await import('./cicloviaCalle.js');suelo=(x,z,a)=>piso(altura,x,z,a)}
- const q=abrir(await traer()),CUPO=telefono?40:150,raiz=new T.Group(),mallas=[],liberables=[]
+ const q=abrir(await traer()),CUPO=telefono?40:150,raiz=new T.Group(),mallas=[]
  raiz.name='Gente de la ciclovía'
  raiz.userData.figuraSol=raiz.userData.anticiparMateriales=true
  // ---- Texturas
  // Los puntos vienen sin repetir y como diferencias (`apretar` en el generador).
- const N=q.puestos.length/2,U=q.distintos.length/16,filas=Math.ceil(N/(ANCHO/2)),datos=new Uint16Array(ANCHO*filas*4),unicos=new Uint16Array(U*8)
+ const NT=q.puestos.length/2,N=telefono?q.corte:NT,U=q.distintos.length/16,filas=Math.ceil(N/(ANCHO/2)),datos=new Uint16Array(ANCHO*filas*4),unicos=new Uint16Array(U*8)
  let t=performance.now()
  for(let c=0;c<8;c++){
   for(let i=0,a=0;i<U;i++){const z=q.distintos[2*c*U+i]|q.distintos[(2*c+1)*U+i]<<8;a=a+(z>>>1^-(z&1))&65535;unicos[i*8+c]=a}
   if(performance.now()-t>3){await ceder();t=performance.now()}
  }
  for(let i=0,u=0;i<N;i++){
-  const r=q.puestos[i]|q.puestos[N+i]<<8,o=(r?u-r:u++)*8;for(let k=0;k<8;k++)datos[i*8+k]=unicos[o+k]
+  const r=q.puestos[i]|q.puestos[NT+i]<<8,o=(r?u-r:u++)*8;for(let k=0;k<8;k++)datos[i*8+k]=unicos[o+k]
   if(!(i&8191)&&performance.now()-t>3){await ceder();t=performance.now()}
  }
- const puntos=new T.DataTexture(datos,ANCHO,filas,T.RGBAIntegerFormat,T.UnsignedShortType);puntos.internalFormat='RGBA16UI';puntos.needsUpdate=true
+ const puntos=new T.DataTexture(datos,ANCHO,filas,T.RGBAIntegerFormat,T.UnsignedShortType);puntos.internalFormat='RGBA16UI';puntos.needsUpdate=true;liberables.push(puntos)
  const lamina=async bytes=>{
   const blob=new Blob([bytes],{type:'image/webp'})
   let foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none'})
   if(telefono){const w=foto.width>>1,h=foto.height>>1;foto.close();foto=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none',resizeWidth:w,resizeHeight:h,resizeQuality:'medium'})}
-  const t=new T.Texture(foto);t.format=T.RedFormat;t.flipY=false;t.anisotropy=telefono?1:4;t.needsUpdate=true
-  t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:foto.width,height:foto.height};foto.close()}
+  const t=new T.Texture(foto);liberables.push(t);t.format=T.RedFormat;t.flipY=false;t.anisotropy=telefono?1:4;t.needsUpdate=true
+  // En celular no se guarda otra copia de lo que ya está en la GPU (soltar.js).
+  if(telefono)t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:foto.width,height:foto.height};foto.close()}
   return t
  }
  const luz=await lamina(q.luz),tinta=await lamina(q.tinta)
@@ -94,6 +103,7 @@ export async function gente({T,scene,altura,telefono=false,traer=descargar,suelo
  const hechas=[];let total=0,reloj=performance.now()
  const figuras=[]
  for(const f of q.figuras){
+  if(telefono&&f.pc)continue
   const e=esqueleto(f.rep,f.agarre),g={...f,e,sec:{},indice:figuras.length,paso:q.zancadas[f.mujer?1:0].map(z=>z*e.pierna)}
   for(const [nombre,hacer,talla] of secuencias(q,f,e,ayudas)){
    const s=g.sec[nombre]={de:total,n:0,talla:talla??1};let mano=null
@@ -121,8 +131,10 @@ export async function gente({T,scene,altura,telefono=false,traer=descargar,suelo
   if(!(i&31)&&performance.now()-reloj>3){await ceder();reloj=performance.now()}
  }
  const poses=new T.DataTexture(medias,HUESOS*3*POR_FILA,altoP,T.RGBAFormat,T.HalfFloatType);poses.needsUpdate=true
- liberables.push(puntos,poses,luz,tinta)
+ liberables.push(poses)
  if(telefono)for(const t of [puntos,poses])t.onUpdate=()=>{t.onUpdate=null;t.source.data={width:t.image.width,height:t.image.height,data:null}}
+ // Bytes en la GPU, con los niveles de las láminas (los perros suman 2,7 MB en computador y 1,7 en celular).
+ const memoria=datos.byteLength+medias.byteLength+2*q.lado[0]*q.lado[1]*4/3/(telefono?4:1)+(telefono?1.7e6:2.7e6)
  // ---- Materiales
  const uniformes={puntosC:{value:puntos},posesC:{value:poses},luzC:{value:luz},tintaC:{value:tinta},escalaC:{value:new T.Vector4(...q.centro,q.escala)},
   ejesC:{value:Object.values(bicis).filter(p=>p.anclas.biela).map(({anclas:a})=>new T.Vector4(a.ejeTras[0],a.ejeTras[1],a.ejeDel[1],a.largoBiela))},
@@ -204,12 +216,12 @@ vec3 girarC(vec3 p,int parte,bool punto){
   const o=new T.InstancedMesh(g,m,cupo);o.name=nombre;o.receiveShadow=true;if(d)o.userData.silueta=d
   o.boundingSphere=new T.Sphere(new T.Vector3(0,1,0),500);o.frustumCulled=false;o.raycast=()=>{}
   o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.count=0;o.visible=false;o.userData.cupo=cupo
-  o.userData.datos=atributos.map(a=>g.attributes[a]);mallas.push(o);raiz.add(o);liberables.push(g)
+  o.userData.datos=atributos.map(a=>g.attributes[a]);mallas.push(o);raiz.add(o);liberables.push(g,o)
   return o
  }
  const NC=telefono?4:22,NB=telefono?2:6,NM=telefono?0:13,PERROS=telefono?3:12
- const pCerca=agregar('Ciclovía: personas',q.largo[0],NC+6,mP,['gestoC','tinteC']),pLejos=agregar('Ciclovía: personas lejos',q.largo[1],CUPO+20,mP,['gestoC','tinteC'])
- const LB=q.largos.bici,AE=['equipoC','tinteC','poseEn'],bCerca=agregar('Ciclovía: bicicletas',LB[telefono?1:0],NB+4,mE,AE),bMedia=NM?agregar('Ciclovía: bicicletas a media distancia',LB[1],NM+6,mE,AE):null
+ const pCerca=agregar('Ciclovía: personas',q.largo[0],NC+10,mP,['gestoC','tinteC']),pLejos=agregar('Ciclovía: personas lejos',q.largo[1],CUPO+20,mP,['gestoC','tinteC'])
+ const LB=q.largos.bici,AE=['equipoC','tinteC','poseEn'],bCerca=agregar('Ciclovía: bicicletas',LB[telefono?1:0],NB+8,mE,AE),bMedia=NM?agregar('Ciclovía: bicicletas a media distancia',LB[1],NM+12,mE,AE):null
  const bLejos=agregar('Ciclovía: bicicletas lejos',LB[2],CUPO,mE,AE)
  const LS=q.largos.suelto,sCerca=LS.length?agregar('Ciclovía: cascos y morrales',LS[0],NC*2,mE,AE):null,sLejos=LS.length?agregar('Ciclovía: cascos lejos',LS[1],CUPO,mE,AE):null
  // Mancha de contacto: larga bajo una bicicleta, redonda bajo una persona.
@@ -220,7 +232,7 @@ vec3 girarC(vec3 p,int parte,bool punto){
  }
  tintaPiso.customProgramCacheKey=()=>'ciclovia-piso';liberables.push(tintaPiso)
  const huella=agregar('Ciclovía: contacto',0,CUPO,[tintaPiso],['fuerzaC'],new T.PlaneGeometry(1,1).rotateX(-PI/2));huella.renderOrder=1
- scene.add(raiz)
+ const niveles=[bLejos,bMedia,bCerca]
 
  // ---- Perros: la misma malla y los mismos pasos de perros.js, sólo caminar, trotar y quieto. La correa son los últimos puntos.
  let perros=null
@@ -275,7 +287,7 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
     const a=actores[i];if(!a||!a.vivo||a.clase!=='perro')continue
     const dx=a.x-px,dz=a.z-pz;if(dx*dx+dz*dz>(telefono?1600:8100))continue
     const e=est[i]??={fase:0,v:0,r:null,k:-1,y:0};if(e.k!==a.variante){e.k=a.variante;e.r=RAZAS[floor(azar(a.variante,1)*RAZAS.length)];col.setHex(e.r[3]);e.c=[col.r,col.g,col.b,e.r[4]]}
-    const [cruz,patas,ancho]=e.r,k=cruz/(.6-vientre*(1-patas)),v=a.v||0,p=v<.12?ciclos.quieto:v/(ciclos.paso.zancada*k)>2.9?ciclos.trote:ciclos.paso
+    const cruz=e.r[0],patas=e.r[1],ancho=e.r[2],k=cruz/(.6-vientre*(1-patas)),v=a.v||0,p=v<.12?ciclos.quieto:v/(ciclos.paso.zancada*k)>2.9?ciclos.trote:ciclos.paso
     e.fase=(e.fase+(p.zancada?v*dt/(p.zancada*k):dt/4))%1
     const h=malla.count;if(h>=PERROS)break
     const t=e.fase*p.n,j=floor(t),f0=p.de+j%p.n,f1=p.de+(j+1)%p.n,fk=t-j,y=suelo(a.x,a.z,a.a)-oy,D=malla.userData.datos,h4=h*4
@@ -304,7 +316,7 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
  for(const k in listas)if(!listas[k].length)listas[k]=k==='nino'||k==='nina'?[]:listas.pie
  const montables=['urbana','mtb','ruta'].filter(k=>bicis[k]&&listas[k].length&&listas[k][0].usos.includes(k))
  const estados=[],M=new T.Matrix4(),me=M.elements
- const nuevo=()=>({vivo:false,clase:'',variante:-1,x:0,z:0,f:null,bici:null,modo:'',sec:null,antes:null,mezcla:1,cambio:.2,fase:0,rueda:0,nivel:0,asoma:0,c1:0,c2:0,c3:0,c4:0,casco:null,morral:null,escala:1,y:0,cuesta:0,ladeo:0,a:0,semilla:0,alterna:0,
+ const nuevo=()=>({vivo:false,clase:'',variante:-1,x:0,z:0,f:null,bici:null,modo:'',sec:null,antes:null,mezcla:1,cambio:.2,fase:0,rueda:0,nivel:0,asoma:0,c1:0,c2:0,c3:0,c4:0,nb:undefined,vb:0,tb:0,espera:0,dentro:false,pausa:0,casco:null,morral:null,escala:1,y:0,cuesta:0,ladeo:0,a:0,semilla:0,alterna:0,
   fA:0,fB:0,fk:0,nino:null,perro:0,reloj:0})
  // La persona menos vista por ahí cerca, para que no se repitan cara y ropa.
  function escoger(l,s,v){
@@ -317,7 +329,7 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   return mejor
  }
  function vestir(s,a){
-  const v=a.variante|0,c=a.clase;s.semilla=v;s.vivo=true;s.clase=c;s.variante=v;s.asoma=0;s.sec=null;s.antes=null;s.mezcla=1;s.modo='';s.rueda=azar(v,3);s.nivel=-1;s.fase=azar(v,1)
+  const v=a.variante|0,c=a.clase;s.semilla=v;s.vivo=true;s.clase=c;s.variante=v;s.asoma=0;s.sec=null;s.antes=null;s.mezcla=1;s.modo='';s.nb=undefined;s.tb=s.espera=s.pausa=0;s.dentro=false;s.rueda=azar(v,3);s.nivel=-1;s.fase=azar(v,1)
   let tipo=null
   if(c==='biciNino')tipo=azar(v,2)<.4&&bicis.nina&&listas.nina.length?'nina':'nino'
   else if(c==='biciSilla')tipo='urbana'
@@ -366,7 +378,12 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   o.count++
  }
  const radioA=telefono?26:80
- let radioP=telefono?8:18,radioB=telefono?6:7,radioM=telefono?0:19,cuenta=0
+ const RP=(telefono?11:18)**2,RB=(telefono?6:7)**2,RM=telefono?0:19**2
+ let cuenta=0,corteP=RP,corteB=RB,corteM=RM
+ // Las distancias más cortas, en orden: la última es hasta dónde alcanza el cupo de cerca.
+ const cortos=n=>({n:0,d:new Float32Array(n+1)}),masP=cortos(NC),masB=cortos(NB),masM=cortos(NB+NM)
+ const anotar=(l,d)=>{const D=l.d,m=D.length-1;let i=l.n;if(i===m&&d>=D[i-1])return;if(i<m)l.n++;else i--;for(;i>0&&D[i-1]>d;i--)D[i]=D[i-1];D[i]=d}
+ const hasta=(l,r)=>l.n<l.d.length-1?r:Math.min(r,l.d[l.n-1])
  // En celular «cerca» es la malla media.
  const base=(p,n)=>p.base[n===2&&telefono?1:2-n]
  // Nivel con cambio gradual: `nivel` va de 0 (lejos) a 1 (cerca) y en medio se dibujan los dos, tramados.
@@ -393,7 +410,8 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   const px=camara.position.x,pz=camara.position.z,oy=camara.position.y-1.7
   raiz.position.set(px,oy,pz)
   for(const m of mallas)m.count=0
-  let nP=0,nB=0,nM=0
+  let nP=0
+  masP.n=masB.n=masM.n=0
   for(let i=0;i<n;i++){
    const a=actores[i],s=estados[i]??=nuevo()
    if(!a||!a.vivo||a.clase==='perro'){s.vivo=false;continue}
@@ -426,19 +444,21 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
    secuencia(s,modo);cuadro(s,fase,dt)
    let ladeo=ladeoMeta;if(modo==='espera')ladeo=-.12;else if(modo==='sube')ladeo+=.07*sin(G*fase)
    s.ladeo+=(ladeo-s.ladeo)*min(1,dt*(modo==='sube'?14:7))
-   const dentro=d2<radioP*radioP&&nP<NC,x=dx,z=dz,y=s.y-oy;if(dentro)nP++
+   const dp=s.dentro?d2*.7:d2;anotar(masP,dp)
+   // Quien cambió de nivel espera un segundo antes de volver a cambiar: en el borde nadie titila.
+   s.pausa-=dt;if(s.pausa<=0||!s.asoma){const e=dp<=corteP;if(e!==s.dentro){s.dentro=e;s.pausa=1}}
+   const dentro=s.dentro&&nP<pCerca.userData.cupo,x=dx,z=dz,y=s.y-oy;if(dentro)nP++
    s.nivel=ir(s.nivel,dentro?1:0,dt)
    const lejos=d2>250*250;if(lejos)continue
    if(s.bici){
     matriz(x,y,z,a.a,s.cuesta,s.ladeo,1)
-    const e=s.bici,t=tipoBici[e.nombre],c=d2<radioB*radioB&&nB<NB?2:bMedia&&d2<radioM*radioM&&nM<NM?1:0
-    if(c===2)nB++;else if(c)nM++
-    s.nb=s.nb===undefined?c:s.nb;const sube=s.nb!==c&&!(s.tb>0)
-    if(sube){s.vb=s.nb;s.nb=c;s.tb=.25}
+    const e=s.bici,t=tipoBici[e.nombre],db=s.nb===2?d2*.7:d2,dm=s.nb>=1?d2*.7:d2,c=db<=corteB?2:bMedia&&dm<=corteM?1:0
+    anotar(masB,db);anotar(masM,dm)
+    s.nb=s.nb===undefined?c:s.nb;s.espera-=dt
+    if(s.nb!==c&&s.espera<=0){s.vb=s.nb;s.nb=c;s.tb=.25;s.espera=1.2}
     const mz=s.tb>0?1-s.tb/.25:1;if(s.tb>0)s.tb-=dt
-    const L=[bLejos,bMedia,bCerca]
-    meter(L[s.nb],base(e,s.nb),fase,s.rueda,t,s.c3,s.c4,mz<1?mz:s.asoma,0,0,0,0,-1)
-    if(mz<1)meter(L[s.vb],base(e,s.vb),fase,s.rueda,t,s.c3,s.c4,-(1-mz),0,0,0,0,-1)
+    meter(niveles[s.nb],base(e,s.nb),fase,s.rueda,t,s.c3,s.c4,mz<1?mz:s.asoma,0,0,0,0,-1)
+    if(mz<1)meter(niveles[s.vb],base(e,s.vb),fase,s.rueda,t,s.c3,s.c4,-(1-mz),0,0,0,0,-1)
    }
    matriz(x,y,z,a.a,s.bici?s.cuesta:0,s.ladeo,s.bici?s.sec.talla:s.escala)
    dibujarPersona(s,s.f,s.asoma,s.c1,s.c2,s.nivel,(s.casco?1:-1)*(s.f.indice+1),a.clase==='patina')
@@ -460,14 +480,16 @@ vec3 normalP(uint o){vec2 e=vec2(float(o&255u),float(o>>8u))/127.5-1.;vec3 n=vec
   perros?.pintar(actores,n,estados,px,oy,pz,dt)
   // Se mueve con la cámara: la sombra del sol, que se dibuja antes, necesita ya su lugar de este cuadro.
   raiz.updateMatrixWorld(true)
-  // El radio de cerca se acomoda para no pasar del cupo.
-  radioP+=((nP>=NC?radioP*.9:telefono?8:18)-radioP)*min(1,dt*2)
+  // Cuadro siguiente: de cerca, los más próximos que quepan en el cupo.
+  corteP=hasta(masP,RP);corteB=hasta(masB,RB);corteM=NM?hasta(masM,RM):0
   for(const m of mallas){
-   m.visible=m.count>0;if(!m.count)continue
+   m.visible=m.count>0&&cuenta>ESTRENO;if(!m.count)continue
    m.instanceMatrix.clearUpdateRanges();m.instanceMatrix.addUpdateRange(0,m.count*16);m.instanceMatrix.needsUpdate=true
    for(const g of m.userData.datos){g.clearUpdateRanges();g.addUpdateRange(0,m.count*4);g.needsUpdate=true}
   }
  }
- jauria().catch(e=>console.warn('Perros de la ciclovía',e))
- return {raiz,mallas,figuras,pintar,liberar(){scene.remove(raiz);for(const m of mallas)m.dispose();for(const x of liberables)x.dispose()}}
+ await jauria().catch(e=>console.warn('Perros de la ciclovía',e))
+ // Entra completa a la escena: así prepararProgramas.js compila todos sus materiales antes de que se vean.
+ scene.add(raiz)
+ return {raiz,mallas,figuras,pintar,get memoria(){return memoria},liberar(){scene.remove(raiz);for(const x of liberables)x.dispose()}}
 }

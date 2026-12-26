@@ -18,7 +18,7 @@ import {HUESOS,L,persona,pesoDe,islas,ajustar,pintar,tonoPiel,prendas,brillo} fr
 import {FIGURAS} from './ciclovia_figuras.mjs'
 const {abs,min,max,hypot,floor,ceil,round,sqrt,cos,sin}=Math
 const dist=new URL('../../dist/',import.meta.url),BALDOSA=512,COLUMNAS=4,FILAS=ceil(FIGURAS.length/COLUMNAS)
-const CERCA=2800,LEJOS=620,TIRA=6,tmp=mkdtempSync(join(tmpdir(),'ciclovia-'))
+const CERCA=2800,LEJOS=740,TIRA=6,tmp=mkdtempSync(join(tmpdir(),'ciclovia-'))
 const ESCALA=2.6,CENTRO=[1.3,.2,1.3]  // metros que cubren los 16 bits
 
 // Cambia los tacones del cuerpo por los zapatos de otra persona: sus islas de pie, colgadas del mismo tobillo. La foto queda doble,
@@ -312,25 +312,31 @@ try{
  const puntos=[],fichas=[],mayor=[0,0]
  const mallas=FIGURAS.map((f,k)=>{
   const g=figura(f);rellenar(g);const c=acomodar(g);if(!c)throw Error(f.clave+' no cabe');imprimir(g,k,c)
-  const P=Float32Array.from(g.puntos.flatMap(v=>v.p)),importa=i=>{const v=g.puntos[i],z=v.zona;return z==='cabeza'?(v.cara?9:4):z==='mano'?2.2:z==='pie'?1.3:1}
+  const P=Float32Array.from(g.puntos.flatMap(v=>v.p)),importa=n=>i=>{const v=g.puntos[i],z=v.zona,l=n===LEJOS;return z==='cabeza'?(v.cara?(l?12:9):l?3:4):z==='mano'?2.2:z==='pie'?(l?7:1.3):1}
   // Las copias de costura deben coincidir exactamente para que el reductor las reconozca: se redondean igual.
   for(let i=0;i<P.length;i++)P[i]=round(P[i]*1e5)/1e5
-  const niveles=[CERCA,LEJOS].map(n=>tiras([...simplificar(P,Uint16Array.from(g.tri),n,importa,n===LEJOS)]))
+  const niveles=[CERCA,LEJOS].map(n=>tiras([...simplificar(P,Uint16Array.from(g.tri),n,importa(n),n===LEJOS)]))
   console.log(f.clave,f.cabeza+'+'+f.cuerpo,g.tri.length/3,'→',niveles.map(n=>n.length/TIRA+' tiras').join(' y '),'· escala',c.e.toFixed(2))
   return {f,g,niveles}
  })
  for(const n of [0,1])mayor[n]=max(...mallas.map(m=>m.niveles[n].length))
- for(const {f,g,niveles} of mallas){
+ // Primero lo que usa un celular; de `corte` en adelante, lo que sólo se carga en computador.
+ const anotarFigura=({f,g,niveles})=>{
   const base=[]
   niveles.forEach((t,n)=>{base.push(puntos.length/8);for(const i of t)puntos.push(...anotar(g.puntos[i]));for(let i=t.length;i<mayor[n];i++)puntos.push(...puntos.slice(-8))})
-  fichas.push({clave:f.clave,mujer:!!f.mujer,nino:!!f.nino,usos:f.usos,base,escala:f.escala??1,rep:g.rep.map(r=>r.map(x=>+x.toFixed(4))),agarre:g.agarre.map(x=>+x.toFixed(4)),craneo:Object.fromEntries(Object.entries(g.cr).map(([k,v])=>[k,Array.isArray(v)?v.map(x=>+x.toFixed(4)):+v.toFixed(4)])),tintes:f.tintes})
+  fichas.push({clave:f.clave,mujer:!!f.mujer,nino:!!f.nino,pc:!!f.pc,usos:f.usos,base,escala:f.escala??1,rep:g.rep.map(r=>r.map(x=>+x.toFixed(4))),agarre:g.agarre.map(x=>+x.toFixed(4)),craneo:Object.fromEntries(Object.entries(g.cr).map(([k,v])=>[k,Array.isArray(v)?v.map(x=>+x.toFixed(4)):+v.toFixed(4)])),tintes:f.tintes})
  }
+ mallas.filter(m=>!m.f.pc).forEach(anotarFigura)
  const sobre=equipo(),piezas=[],largos={bici:[],suelto:[]}
  for(const [g,lista] of Object.entries(sobre)){
   if(!lista.length)continue
   largos[g]=lista[0].niveles.map((_,n)=>max(...lista.map(p=>p.niveles[n].length)))
-  for(const p of lista){const base=p.niveles.map((t,n)=>{const b=puntos.length/8;for(const v of t)puntos.push(...v);for(let i=t.length;i<largos[g][n];i++)puntos.push(...t.at(-1));return b});piezas.push({nombre:p.nombre,grupo:g,base,anclas:p.anclas});console.log(p.nombre,p.niveles.map(t=>t.length/TIRA+' tiras').join(', '))}
+  for(const p of lista){piezas.push({nombre:p.nombre,grupo:g,base:[],anclas:p.anclas});console.log(p.nombre,p.niveles.map(t=>t.length/TIRA+' tiras').join(', '))}
  }
+ const anotarPiezas=solo=>{for(const [g,lista] of Object.entries(sobre))for(const p of lista)p.niveles.forEach((t,n)=>{if((g==='bici'&&!n)!==solo)return;piezas.find(x=>x.nombre===p.nombre).base[n]=puntos.length/8;for(const v of t)puntos.push(...v);for(let i=t.length;i<largos[g][n];i++)puntos.push(...t.at(-1))})}
+ anotarPiezas(false)
+ const corte=puntos.length/8
+ mallas.filter(m=>m.f.pc).forEach(anotarFigura);anotarPiezas(true)
  const gris=(nombre,datos,w,h,q)=>{
   const a=join(tmp,nombre+'.png'),b=join(tmp,nombre+'.webp')
   execFileSync('ffmpeg',['-v','error','-y','-f','rawvideo','-pix_fmt','gray','-s',w+'x'+h,'-i','-','-frames:v','1','-pix_fmt','rgb24',a],{input:datos})
@@ -346,7 +352,7 @@ try{
   giros:Int16Array.from([...hombre.giros,...mujer.giros]),caderas:Float32Array.from([...hombre.caderas,...mujer.caderas]),luz:new Uint8Array(luz),tinta:new Uint8Array(tinta)}
  let o=0;const sitios={},partes=[]
  for(const [n,a] of Object.entries(bloques)){sitios[n]=[o,a.byteLength];const b=Buffer.alloc(ceil(a.byteLength/4)*4);Buffer.from(a.buffer,a.byteOffset,a.byteLength).copy(b);partes.push(b);o+=b.length}
- let cabeza=JSON.stringify({tira:TIRA,largo:mayor,largos,piezas,escala:ESCALA,centro:CENTRO,pasos:PASOS.map(p=>[p[0],p[1]]),zancadas:[hombre.zancada,mujer.zancada],figuras:fichas,sitios});cabeza+=' '.repeat((4-Buffer.byteLength(cabeza)%4)%4)
+ let cabeza=JSON.stringify({tira:TIRA,largo:mayor,largos,corte,lado:[AN,AL],piezas,escala:ESCALA,centro:CENTRO,pasos:PASOS.map(p=>[p[0],p[1]]),zancadas:[hombre.zancada,mujer.zancada],figuras:fichas,sitios});cabeza+=' '.repeat((4-Buffer.byteLength(cabeza)%4)%4)
  const largo=Buffer.alloc(4);largo.writeUInt32LE(Buffer.byteLength(cabeza))
  const crudo=Buffer.concat([largo,Buffer.from(cabeza),...partes]),final=gzipSync(crudo,{level:9})
  writeFileSync(new URL('calle/ciclovia.bin',dist),final)
