@@ -27,16 +27,16 @@ export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null
  const F=flujo({lineas,semilla,cupo,hora,altura}),A=F.actores,n=A.length
  const r={choques:0,fuera:0,salto:0,acel:0,giro:0,cerca:9,vistos:0,rojo:0,persona:9,quietos:0,muestras:0,huella:0,nMedio:0,giros:0,naceCerca:0,F}
  const ax=new Float64Array(n),az=new Float64Array(n),aa=new Float64Array(n),av=new Float64Array(n),vivo=new Uint8Array(n),gr=new Int32Array(n),id=new Int32Array(n)
- let t=0,ux=1e9,uz=1e9;r.donde=[];const anota=(c,q)=>{if(r.donde.length<6)r.donde.push(`${c} t${t.toFixed(1)} ${q.clase} ${q.linea} x${q.x.toFixed(1)} z${q.z.toFixed(1)} s${q._s.toFixed(1)} u${q._u.toFixed(2)} v${q.v.toFixed(2)} g${q._g} ${q.gesto} n${q._n}${q.lider===q._i?'':' sigue'}`)}
+ let t=0,ux=1e9,uz=1e9,llega=0;r.donde=[];const anota=(c,q)=>{if(r.donde.length<6)r.donde.push(`${c} t${t.toFixed(1)} ${q.clase} ${q.linea} x${q.x.toFixed(1)} z${q.z.toFixed(1)} s${q._s.toFixed(1)} u${q._u.toFixed(2)} v${q.v.toFixed(2)} g${q._g} ${q.gesto} n${q._n}${q.lider===q._i?'':' sigue'}`)}
  for(let i=0,N=seg/dt|0;i<N;i++){
-  t+=dt;const p=j(t),golpe=hypot(p.x-ux,p.z-uz)>60;ux=p.x;uz=p.z
+  t+=dt;const p=j(t),golpe=hypot(p.x-ux,p.z-uz)>60;if(golpe)llega=18;llega--;ux=p.x;uz=p.z
   F.avanzar(dt,p);r.nMedio+=F.n/N
   for(let k=0;k<n;k++){const q=A[k];if(!q.vivo){vivo[k]=0;continue}
    assert(Number.isFinite(q.x+q.z+q.a+q.v+q.fase+q.giro+q.incl),'número roto en '+q.clase)
    if(vivo[k]&&id[k]===q.variante&&!golpe){
     const d=hypot(q.x-ax[k],q.z-az[k]);r.salto=max(r.salto,d-max(q.v,av[k])*dt)
     r.acel=max(r.acel,abs(q.v-av[k])/dt);let g=abs(q.a-aa[k]);if(g>PI)g=2*PI-g;r.giro=max(r.giro,g/dt)
-   }else if(!golpe&&i){const d=hypot(q.x-p.x,q.z-p.z),de=(q.x-p.x)*sin(p.a??0)-(q.z-p.z)*cos(p.a??0);r.cerca=min(r.cerca===9?1e9:r.cerca,d);if(d<100&&de>0)r.naceCerca++}
+   }else if(llega<0){const d=hypot(q.x-p.x,q.z-p.z),de=(q.x-p.x)*sin(p.a??0)-(q.z-p.z)*cos(p.a??0);r.cerca=min(r.cerca===9?1e9:r.cerca,d);if(d<100&&de>0)r.naceCerca++}
    vivo[k]=1;id[k]=q.variante;ax[k]=q.x;az[k]=q.z;aa[k]=q.a;av[k]=q.v
    if(hypot(q.x-p.x,q.z-p.z)<200){r.muestras++;if(q.v<.05)r.quietos++}
   }
@@ -45,7 +45,7 @@ export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null
    for(let m=k+1;m<n;m++)if(A[m].vivo&&abs(A[m].x-p1.x)<2&&abs(A[m].z-p1.z)<2&&cuerpos(p1,A[m])<(A[m].clase==='perro'&&A[m].lider===p1.lider?-.13:-.02)){r.choques++;anota('choque',p1);anota('con',A[m])}
    r.persona=min(r.persona,hypot(p1.x-p.x,p1.z-p.z))
    // Dentro de la calzada: la franja de cualquier línea más el bordillo redondo de las esquinas.
-   let ok=false;for(const l of lineas){const w=l.ancho+.12;for(let i=2;i<l.p.length&&!ok;i+=2)if(segmento(p1.x,p1.z,l.p[i-2],l.p[i-1],l.p[i],l.p[i+1])<w)ok=true;if(ok)break}
+   let ok=false;for(const l of lineas){for(let i=2;i<l.p.length&&!ok;i+=2)if(segmento(p1.x,p1.z,l.p[i-2],l.p[i-1],l.p[i],l.p[i+1])<max(ancho(l,i/2),ancho(l,i/2-1))+.12)ok=true;if(ok)break}
    if(!ok&&!esquina(lineas,p1)){r.fuera++;anota('fuera',p1)}
    r.huella=(r.huella*31+p1.x*1000|0)|0
   }
@@ -55,7 +55,8 @@ export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null
  return r
 }
 // Redondeo de bordillo de 6 m en los codos y en las uniones.
-function esquina(lineas,q){for(const l of lineas)for(let i=0;i<l.p.length;i+=2)if(hypot(q.x-l.p[i],q.z-l.p[i+1])<l.ancho*1.42+2.6)return true
+const ancho=(l,k)=>l.anchos?.length?l.anchos[k]:l.ancho
+function esquina(lineas,q){for(const l of lineas)for(let i=0;i<l.p.length;i+=2)if(hypot(q.x-l.p[i],q.z-l.p[i+1])<ancho(l,i/2)*1.42+2.6)return true
  for(let a=0;a<lineas.length;a++)for(let b=a+1;b<lineas.length;b++){let m=0;for(const l of [lineas[a],lineas[b]]){let d=1e9;for(let i=2;i<l.p.length;i+=2)d=min(d,segmento(q.x,q.z,l.p[i-2],l.p[i-1],l.p[i],l.p[i+1]));if(d<l.ancho+2.6)m++}if(m===2)return true}
  return false}
 const cuenta=r=>`choques ${r.choques} fuera ${r.fuera} salto ${r.salto.toFixed(3)} acel ${r.acel.toFixed(1)} giro ${r.giro.toFixed(2)} rojo ${r.rojo} nace≥${r.cerca.toFixed(0)}(${r.naceCerca}) jug ${r.persona.toFixed(2)} n ${r.nMedio.toFixed(0)} quietos ${(100*r.quietos/r.muestras).toFixed(0)}% ${JSON.stringify(r.F.cuenta)}`
