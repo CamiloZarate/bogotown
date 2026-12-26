@@ -85,6 +85,7 @@ try{
  for(const {vertexCount} of lote._geometryInfo)tri=max(tri,vertexCount/3)
  assert.ok(tri<9000,'la pieza más pesada tiene '+tri+' triángulos')
  p.z=-560;correr(400);c.mostrar([],p);correr(30);assert.equal(c.cuenta.piezas,0);assert.equal(solidos.length,0)
+ assert.equal(lote.instanceCount,0,'las piezas se devuelven al lote')
  c.liberar();assert.equal(scene.children.length,0)
  console.log('Calle en ciclovía:',lleno,'piezas alrededor del cruce,',plan.cosas.length,'en 600 m,',plan.cosas.filter(q=>q.que.startsWith('puesto')).length,'puestos,',tri,'triángulos la más pesada')
 }finally{await rm(tmp,{recursive:true,force:true})}
