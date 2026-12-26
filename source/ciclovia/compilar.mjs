@@ -8,7 +8,7 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import {casar,celdasDe,crearRed,enLinea,medir} from './red.mjs'
-import {corridas,cortes,desvios,guias,libres,recortes,saltos,uniones} from './guias.mjs'
+import {agregados,corridas,cortes,desvios,guias,libres,recortes,saltos,uniones} from './guias.mjs'
 import {centroSemaforo,haySemaforo} from '../../dist/semaforosDatos.js'
 
 globalThis.fetch=async p=>new Response(await readFile(new URL('../../dist/'+String(p).split('?')[0],import.meta.url)))
@@ -20,6 +20,7 @@ const {hypot,abs,round,min,max,atan2,ceil,sqrt}=Math
 const xz=([lon,lat])=>{const n=(lat-4.6771797)*110585,e=(lon+74.0526848)*110954;return [-.4579*n+.889*e,-.889*n-.4579*e]}
 const datos=JSON.parse(readFileSync(new URL('ruta.geojson',import.meta.url)))
 const oficiales=datos.features.map(({properties:p,geometry:g})=>({id:p.identificador_del_tramo,nombre:p.Nombre_Tramo,via:p['Dirección'],horario:p.Horario.match(/\d+:\d+/g).map(h=>{const [a,b]=h.split(':');return +a+b/60}),lineas:(g.type==='MultiLineString'?g.coordinates:[g.coordinates]).map(l=>l.map(xz))}))
+for(const [clave,l] of Object.entries(agregados)){const [id,i]=clave.split('.');oficiales.find(t=>t.id===id).lineas[+i]=l}
 const red=crearRed(celdasDe(oficiales.flatMap(t=>t.lineas)))
 await cargarRelieve()
 

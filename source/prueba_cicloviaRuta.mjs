@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {tramos,lineas,punto,cerca,enCiclovia,activar} from '../dist/cicloviaRuta.js'
 import {casar,celda,celdasDe,crearRed} from './ciclovia/red.mjs'
+import {agregados} from './ciclovia/guias.mjs'
 import {readFileSync} from 'node:fs'
 const {hypot,abs,cos,sin,min,max,round}=Math
 const oficial=JSON.parse(readFileSync(new URL('ciclovia/ruta.geojson',import.meta.url))).features
@@ -21,16 +22,18 @@ for(const l of lineas){
 const xz=([lon,lat])=>{const n=(lat-4.6771797)*110585,e=(lon+74.0526848)*110954;return [-.4579*n+.889*e,-.889*n-.4579*e]}
 const largo=l=>l.slice(1).reduce((s,p,k)=>s+hypot(p[0]-l[k][0],p[1]-l[k][1]),0)
 let total=0,juego=0
-tramos.forEach((t,k)=>{const o=oficial[k].geometry.coordinates.reduce((s,l)=>s+largo(l.map(xz)),0),j=t.lineas.reduce((s,l)=>s+l.largo,0);total+=o;juego+=j;assert.ok(abs(j-o)<o*.015+60,`${t.id}: ${round(j)} m contra ${round(o)}`)})
+tramos.forEach((t,k)=>{const o=oficial[k].geometry.coordinates.reduce((s,l)=>s+largo(l.map(xz)),0)+Object.entries(agregados).reduce((s,[c,l])=>s+(c.startsWith(t.id)?largo(l):0),0),j=t.lineas.reduce((s,l)=>s+l.largo,0);total+=o;juego+=j;assert.ok(abs(j-o)<o*.015+60,`${t.id}: ${round(j)} m contra ${round(o)}`)})
 assert.ok(abs(juego/total-1)<.005)
 
 // La línea, y su ancho útil a cada lado, sobre las calzadas de dist/ciudad.
 const ejes=lineas.map(l=>Array.from({length:l.s.length},(_,k)=>[l.p[2*k],l.p[2*k+1]]))
 const red=crearRed(celdasDe(ejes)),q={},reporte=[]
+// La Séptima del centro es peatonal en el juego: no tiene calzada que comprobar.
+const peatonal=l=>l.id==='TRM08c'
 const dentro=(x,z)=>red.cerca(x,z,9).some(c=>c.d<=c.e.w+.06)
 for(const t of tramos){
  let n=0,eje=0,lados=0
- for(const l of t.lineas)for(let s=1;s<l.largo;s+=4){
+ for(const l of t.lineas)if(!peatonal(l))for(let s=1;s<l.largo;s+=4){
   punto(l,s,q);n++
   const a=q.ancho-.1,c=cos(q.a),v=sin(q.a),e=dentro(q.x,q.z)
   if(e)eje++
