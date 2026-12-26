@@ -27,7 +27,7 @@ function simular(r,{estrecho=false,cerrar=false,fila=false}={}){
  const {cars,traffic,moveTraffic,enlazarManiobra,posicionCircuito}=new Function(`
   const {PI,sin,cos,hypot,abs}=Math
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),interp=(a,b,t)=>a+(b-a)*t
-  const cars=[],traffic=[],ubicarAuto=(q,x,z,a)=>Object.assign(q,{x,z,a})
+  const cierre={},cars=[],traffic=[],ubicarAuto=(q,x,z,a)=>Object.assign(q,{x,z,a})
   ${bloque}
   return {cars,traffic,moveTraffic,enlazarManiobra,posicionCircuito}
  `)()

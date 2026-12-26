@@ -25,8 +25,8 @@ assert.ok(inicio>0&&fin>inicio,'no se reconoce el trozo de gráficos de juego.js
 const trozo=juego.slice(inicio,fin)
 function abrir({nivel=pc,guardado={},mac=true,url='',bateria=true,admite=true,probar=false}={}){
  const localStorage=almacen(guardado),estado={vista:1,ahorro:false,fija:false,reconstruye:null}
- const notas={calidad:{},ahorro:{}}
- let radios=['auto','fluida','equilibrada','alta'].map(v=>['calidad',v]).concat(['auto','si','no'].map(v=>['ahorro',v])).map(([name,value])=>{
+ const notas={calidad:{},ahorro:{},ciclovia:{}}
+ let radios=['auto','fluida','equilibrada','alta'].map(v=>['calidad',v]).concat(['auto','si','no'].map(v=>['ahorro',v]),['real','siempre','no'].map(v=>['ciclovia',v])).map(([name,value])=>{
   const r={name,value,checked:false,closest:()=>({querySelector:()=>notas[name]}),parentNode:{remove(){radios=radios.filter(q=>q!==r)}}};return r})
  const navigator={platform:mac?'MacIntel':'Win32',...bateria&&{getBattery:()=>Promise.resolve({charging:true,addEventListener(){}})}}
  new Function('ritmo','suavizado','sereno','opciones','localStorage','navigator','document','mobile','probar','larga','FIJAS','calidadGuardada','calidadInicial','quiereReconstruccion',
