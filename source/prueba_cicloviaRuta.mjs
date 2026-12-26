@@ -46,6 +46,27 @@ console.log(reporte.map(r=>r.join(' ')).join('\n'))
 // El 16 deja la ciclorruta de la Alameda El Porvenir unos metros, por el pasto, para tomar el puente del canal.
 for(const [id,e,w] of reporte)assert.ok(e>=(id==='TRM16'?98.5:99)&&w>=97,`${id}: ${e} % del eje y ${w} % del ancho en calzada`)
 
+// Ningún pico: la línea no se devuelve en punta (8 m antes y 8 m después quedan a más de 8 m, o sea que ninguna esquina
+// gira más de 120°), y donde gira más de 60° en menos de 6 m es esquina: las dos direcciones son de calles que están ahí.
+const giro=(a,b)=>{const d=abs(a-b)%(2*Math.PI);return min(d,2*Math.PI-d)*180/Math.PI},r={}
+const deCalle=(l,s)=>{punto(l,s,q);const u=sin(q.a),v=-cos(q.a);return red.cerca(q.x,q.z,12).some(({e})=>{const A=red.nodos[e.a],B=red.nodos[e.b];return abs((B.x-A.x)*u+(B.z-A.z)*v)/e.L>.88})}
+const antes=[0,-2,-4,-6],despues=[6,8,10,12,14]
+// Pasos trazados a mano fuera de una calle, en el mapa: separador de la Transversal 31, cruce de la Boyacá y pasto de la Alameda.
+const aMano=[[-1610,10696],[-6112,6960],[-9580,8358]]
+let esquinas=0
+for(const l of lineas){
+ let fin=-99
+ for(let s=0;s<l.largo;s+=.5){
+  if(s>8&&s<l.largo-8){punto(l,s-8,q);punto(l,s+8,r);assert.ok(hypot(q.x-r.x,q.z-r.z)>=7.9,`${l.id}: pico a los ${s} m`)}
+  punto(l,s,q);const a=q.a;let g=0
+  for(let d=.5;d<=6&&s+d<=l.largo;d+=.5){punto(l,s+d,r);g=max(g,giro(a,r.a))}
+  if(g<=60||s<fin)continue
+  esquinas++;fin=s+12
+  punto(l,s+3,r)
+  assert.ok(antes.some(d=>deCalle(l,s+d))&&despues.some(d=>deCalle(l,s+d))||aMano.some(([x,z])=>hypot(x-r.x,z-r.z)<20),`${l.id}: giro de ${round(g)}° a los ${s} m sin esquina`)
+ }
+}
+
 // Cruces en orden, dentro de la línea y sobre ella.
 for(const l of lineas)l.cruces.forEach((c,k)=>{
  assert.ok(!k||c.s>l.cruces[k-1].s,l.id);assert.ok(c.s>-1&&c.s<l.largo+1&&c.ancho>3&&c.nombre)
@@ -95,4 +116,4 @@ for(let k=0;k<N;k++)if(enCiclovia(1160+(k*7%200)-100,-2600+(k*13%5000)))si++
 const ns=(performance.now()-t0)*1e6/N
 assert.ok(ns<400,'enCiclovia tarda '+ns.toFixed(0)+' ns')
 const t1=performance.now();for(let k=0;k<1e5;k++)cerca(1160,-2600+(k*13%5000),180)
-console.log(`${lineas.length} líneas, ${(juego/1000).toFixed(2)} km (oficial ${(total/1000).toFixed(2)}); ${lineas.reduce((s,l)=>s+l.cruces.length,0)} cruces, ${lineas.reduce((s,l)=>s+l.cruces.filter(c=>c.principal).length,0)} principales; enCiclovia ${ns.toFixed(0)} ns, cerca ${((performance.now()-t1)/100).toFixed(1)} µs`)
+console.log(`${lineas.length} líneas, ${(juego/1000).toFixed(2)} km (oficial ${(total/1000).toFixed(2)}); ${lineas.reduce((s,l)=>s+l.cruces.length,0)} cruces, ${lineas.reduce((s,l)=>s+l.cruces.filter(c=>c.principal).length,0)} principales; enCiclovia ${ns.toFixed(0)} ns, ${esquinas} esquinas; cerca ${((performance.now()-t1)/100).toFixed(1)} µs`)

@@ -77,6 +77,20 @@ function apartarTM(S){
 }
 // Puntos cada metro con ancho y desnivel (la rampa se sigue de a poco, como el jugador); luego se quitan los que
 // caen en línea recta.
+// Pico: el casado llega hasta el nudo donde se juntan dos calzadas y se devuelve por la otra (giro de más de 120°). Se
+// corta de un brazo al otro donde el asfalto de los dos todavía se toca.
+function sinPicos(P){
+ const punta=(sl,s,d)=>{const [a,b]=enLinea(P,sl,s-d),[c,e]=enLinea(P,sl,s+d);return hypot(c-a,e-b)}
+ for(;;){
+  const sl=medir(P),L=sl.at(-1);let peor=8,m=-1
+  for(let s=8;s<L-8;s+=.5){const e=punta(sl,s,8);if(e<peor){peor=e;m=s}}
+  if(m<0)return P
+  const ancho=min(...P.filter((_,k)=>abs(sl[k]-m)<14).map(p=>p[2]??3.6)),w=min(ancho,4);let d=8
+  while(d<25&&punta(sl,m,d)<1.9*w)d+=.25
+  const a=max(0,m-d-5),b=min(L,m+d+5),corte=[a,m-d,m+d,b].map(s=>[...enLinea(P,sl,s).slice(0,2),ancho])
+  P=[...P.filter((_,k)=>sl[k]<a-.3),...esquinas(corte),...P.filter((_,k)=>sl[k]>b+.3)]
+ }
+}
 // Corre la línea hacia un lado (positivo, a la derecha) y la angosta entre dos puntos del mapa, con 8 m de transición.
 function correr(P,lista){
  for(const [[a,b],[c,d],lado,w] of lista){
@@ -184,7 +198,7 @@ for(const t of oficiales){
   for(const [a,b,w] of F){calle(desde,a);P.push(...w?trozo(a,b).map(([x,z])=>[x,z,w]):casar(red,trozo(a,b),{ciclo:true}));desde=b}
   calle(desde,L)
   P=sinRetrocesos(P)
-  P=correr(esquinas(P),corridas[clave]||[])
+  P=correr(sinPicos(esquinas(P)),corridas[clave]||[])
   // Cortes: donde no se puede seguir a ras (estación del metro, calzadas de TransMilenio) quedan dos líneas.
   let resto=P
   const trozos=[]

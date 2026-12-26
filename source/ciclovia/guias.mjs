@@ -11,7 +11,7 @@ export const guias={
 }
 // Trechos fuera de la calle: [desde, hasta, semiancho] conserva el trazo oficial (paso de la Boyacá) y sin semiancho va
 // por la ciclorruta (Alameda El Porvenir, entre la Avenida Tintal y la Calle 49 sur).
-export const libres={'TRM08.2':[[141,1684,3.7],[1684,null,2.1]],'TRM16.0':[[0,62,3],[3670,4752],[4838,7290]]}
+export const libres={'TRM08.2':[[141,1684,3.7],[1684,null,2.1]],'TRM16.0':[[0,56,3],[3670,4752],[4830,7290]]}
 // Trazos cortos que son sólo el empalme de otro.
 export const uniones=[['TRM04.1','TRM04.2']]
 // Muñones de cruce que ya cubre otra línea.
