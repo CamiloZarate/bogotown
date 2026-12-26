@@ -86,11 +86,20 @@ for(const [k,clave] of personas.entries()){
  fotos.push(rellenar(clave,at.uv,todo))
  const indice=simplificar(at.position.array,todo,TRIANGULOS,importa),nuevo=new Map(),base=malla.posicion.length/3,desde=malla.indice.length
  const lugar=new Map(orden.map((j,h)=>[j,h]))
+ // En los dobladillos la normal mira hacia adentro. En la malla completa cubre un hilo; en la reducida, media falda se
+ // vería negra. Donde contradice a sus caras, valen las caras. El pelo no: sus láminas miran todas hacia afuera a propósito.
+ const caras=new Map(),[A,B,C]=[0,1,2].map(()=>new T.Vector3())
+ for(let t=0;t<indice.length;t+=3){
+  A.fromBufferAttribute(at.position,indice[t]);B.fromBufferAttribute(at.position,indice[t+1]).sub(A);C.fromBufferAttribute(at.position,indice[t+2]).sub(A);B.cross(C)
+  for(let c=0;c<3;c++){const i=indice[t+c];if(!caras.has(i))caras.set(i,new T.Vector3());caras.get(i).add(B)}
+ }
+ let torcidas=0
+ for(const [i,n] of caras){n.normalize();A.fromBufferAttribute(at.normal,i);if(importa(i)===8||A.dot(n)>.6)n.copy(A);else torcidas++}
  for(const i of indice){
   if(!nuevo.has(i)){
    nuevo.set(i,nuevo.size)
    malla.posicion.push(at.position.getX(i),at.position.getY(i),at.position.getZ(i))
-   malla.normal.push(...[at.normal.getX(i),at.normal.getY(i),at.normal.getZ(i)].map(v=>Math.round(v*127)),0)
+   malla.normal.push(...caras.get(i).toArray().map(v=>Math.round(v*127)),0)
    malla.uv.push(...[(k%COLUMNAS+at.uv.getX(i))/COLUMNAS,(Math.floor(k/COLUMNAS)+at.uv.getY(i))/Math.ceil(personas.length/COLUMNAS)].map(v=>Math.round(v*65535)))
    const w=[0,1,2,3].map(c=>Math.round(at.skinWeight.getComponent(i,c)*255));w[w.indexOf(Math.max(...w))]+=255-w[0]-w[1]-w[2]-w[3]
    malla.peso.push(...w);malla.hueso.push(...[0,1,2,3].map(c=>w[c]?lugar.get(at.skinIndex.getComponent(i,c)):0))
@@ -98,7 +107,7 @@ for(const [k,clave] of personas.entries()){
   malla.indice.push(nuevo.get(i))
  }
  modelos.push({clave,base,vertices:nuevo.size,desde,indices:indice.length,zancada,alto:+av.medidas.coronilla.toFixed(3)})
- console.log(clave,nuevo.size,'vértices',indice.length/3,'triángulos · zancada',zancada.join(' y '))
+ console.log(clave,nuevo.size,'vértices',indice.length/3,'triángulos ·',torcidas,'normales corregidas · zancada',zancada.join(' y '))
 }
 // Las ocho fotos en una sola lámina, a la mitad de su tamaño.
 let lamina
