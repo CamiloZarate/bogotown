@@ -3,9 +3,9 @@
 const q=new URLSearchParams(globalThis.location?.search)
 export const conSliders=q.has('sliders')
 const movil=!!globalThis.matchMedia?.('(pointer:coarse)').matches
-// Android flojo: las tarjetas donde el sistema le quita los gráficos a la página en más de la mitad de las partidas (Adreno 610 y
-// PowerVR con 4 GB, medición de dic-2026) y sus hermanas menores. Llevan menos de todo lo que ocupa memoria de GPU.
-export const flojo=(tarjeta,memoria=8)=>/Adreno\D*(?:[34]\d\d|5[01]\d|61[0-2])\b/i.test(tarjeta)||/PowerVR/i.test(tarjeta)&&memoria<=4
+// Android flojo: las tarjetas que se quedan sin gráficos o casi nunca logran entrar (partidas de dic-2026): Adreno 610 y sus hermanas
+// menores, PowerVR Rogue y SGX, las demás PowerVR con 4 GB, y las Mali-T y la G31. Llevan menos de todo lo que ocupa memoria de GPU.
+export const flojo=(tarjeta,memoria=8)=>/Adreno\D*(?:[34]\d\d|5[01]\d|61[0-2])\b|PowerVR (?:Rogue|SGX)|Mali-(?:T\d|G31\b)/i.test(tarjeta)||/PowerVR/i.test(tarjeta)&&memoria<=4
 // index.html ya abrió los gráficos del lienzo: aquí sólo se lee el nombre de la tarjeta.
 function tarjeta(){
  try{
