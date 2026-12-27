@@ -23,6 +23,7 @@ import {conCortina} from './muroCortina.js'
 import {soltarLienzos,soltarImagen} from './soltar.js'
 import {telefono} from './telefono.js'
 import {insistir} from './turnos.js'
+import {apartes,abrirAparte} from './texturasAparte.js'
 import {brillo,darBrillo,orientarCielo,corregirAlbedo,hojaClara,destelloGLSL} from './brillo.js'
 import * as T from './three.module.min.js';
 export {T}
@@ -324,22 +325,31 @@ function ladrilloVirrey(){
  map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8;map.colorSpace=T.SRGBColorSpace
  addMat('ladrilloVirrey',null,{map})
 }
+// Las texturas que todavía vienen en camino (texturasAparte.js): los materiales no las esperan, el primer dibujo sí.
+export let texturasListas=Promise.resolve()
 export async function setup(){
  anticiparActores()
  const gi=new URLSearchParams(globalThis.location?.search).get('gi')
  const luz=gi==='0'?null:prepararLuz(T,gi)
  const files='red_brick red_bricks_04 red_bricks_04N concrete_wall_004 concrete_pavement_02 concrete_pavement_02N concrete_floor_02 red_brick_pavers asphalt_02 asphalt_02N cesped cortezas oak ash arbolado sky ao wooden_lounge lebombo variacion_suelo granos_asfalto'.split(' ')
  let n=0
+ const llegan=[]
  await Promise.all(files.map(async k=>{
-  const t=tex[k]=await insistir(()=>loader.loadAsync(k+(k==='sky'?'.jpg?cumulos':k=='ao'?'.png':k==='asphalt_02'||k==='asphalt_02N'?'.webp?v=2':'.webp'))).catch(()=>{throw Error('Falta la imagen '+k)})
+  const falta=()=>{throw Error('Falta la imagen '+k)}
+  let t,traer
+  if(apartes.has(k))[t,traer]=abrirAparte(T,renderer,k+'.webp')
+  else t=await insistir(()=>loader.loadAsync(k+(k==='sky'?'.jpg?cumulos':k=='ao'?'.png':k==='asphalt_02'||k==='asphalt_02N'?'.webp?v=2':'.webp'))).catch(falta)
+  tex[k]=t
   if(!k.endsWith('N')&&k!=='ao'&&k!=='variacion_suelo'&&k!=='granos_asfalto')t.colorSpace=T.SRGBColorSpace
   if(!['ash','oak','arbolado','ao','sky'].includes(k))t.wrapS=t.wrapT=T.RepeatWrapping
   if(k!=='variacion_suelo'&&k!=='arbolado')t.anisotropy=maxAniso
   // La oclusión del núcleo sólo se lee en rojo: un byte por texel, no cuatro.
   if(k==='ao')t.format=T.RedFormat
-  if(telefono)t.onUpdate=soltarImagen
+  if(traer)llegan.push(traer().catch(falta))
+  else if(telefono)t.onUpdate=soltarImagen
   $('#track').style.setProperty('--avance',++n/(files.length+3))
  }))
+ texturasListas=Promise.all(llegan);texturasListas.catch(()=>{})
  if(luz){
   mats.iluminacion=await luz
   if(mats.iluminacion.restaurar)renderer.domElement.addEventListener('webglcontextrestored',mats.iluminacion.restaurar)
