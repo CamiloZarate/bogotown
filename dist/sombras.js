@@ -245,8 +245,8 @@ export function sombras(T,renderer,camera,sun,ligero,hardware=false){
      if(m.isSkinnedMesh)s.bindMatrixInverse=m.bindMatrixInverse
      piezas.set(m,s);escena.add(s)
     }
-    if(m.isInstancedMesh)s.count=m.count
     s.geometry=m.geometry;s.visible=true
+    if(m.isInstancedMesh)s.count=m.count
     u.hayActores.value=1
    })
   }
