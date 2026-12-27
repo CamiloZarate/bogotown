@@ -97,7 +97,7 @@ export function regulados(l){
 // Donde se juntan dos ramales de ciclovía se turnan por corriente (no por carros).
 // Donde se juntan dos ramales a la misma altura se dan paso por demanda, como cuando la gente se cede: sigue la corriente que va
 // pasando hasta que alguien de la otra lleva CEDE segundos en la raya; entonces se cierra en AVISO segundos y, libre la unión, pasa el otro.
-const CEDE=7,CEDE_YE=4,MINIMO=6,AVISO=2.5,LIBRE=1.5
+const CEDE=7,CEDE_YE=3,MINIMO=4,AVISO=1.5,LIBRE=1.5
 const quedaTurno=(n,f,t)=>n.fases<2||f>=n.fases?99:f===n.turno?(n.cierra<0?99:n.cierra-t):f===n.antes&&t<n.desde?-.5:-9
 function turnar(n,t){
  if(n.cierra>=0&&t>=n.cierra){n.antes=n.turno;n.turno=n.sigue;n.desde=n.cierra+LIBRE;n.cierra=-1}
@@ -469,7 +469,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  // Por dónde seguir: puestos posibles en el carril, cada uno con lo que frena y lo que incomoda. Antes de abrirse mira atrás.
  function carril(q,n,v0,W,eje){
-  const pref=q._p,r=q._r,u=q._u,izq=eje||W>2.3?0:topa(-(W-.9),-1.5,0),harto=q._bl>4||q.quieto>6&&q._ry>4,dentro=min(W-r,max(.35,W-r-.04)),lento=q._f===5||q._f===4 // sólo en lo angosto se pasa el eje; harto: lleva rato trancado y se mete con menos campo
+  const pref=q._p,r=q._r,u=q._u,izq=eje||W>2.3?.07:topa(-(W-.9),-1.5,0),harto=q._bl>4||q.quieto>6&&q._ry>4,dentro=min(W-r,max(.35,W-r-.04)),lento=q._f===5||q._f===4 // sólo en lo angosto se pasa el eje; harto: lleva rato trancado y se mete con menos campo
   let mejor=u,cm=1e9
   for(let k=-1;k<14;k++){
    const c=k<0?topa(u,min(u,izq+r),dentro):k===0?topa(pref,izq+r,dentro):izq+r+(k-1)*(dentro-izq-r)/12
@@ -643,12 +643,13 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   if(q._g===0){
    const h=H[q._h],o=H[q._h-e]
    q._pn=h&&h.n&&h.n.brazos.length===1&&(h.s-q._s)*e<22?h.n:o&&o.n&&o.n.brazos.length===1&&(q._s-o.s)*e<16?o.n:null
+   if(o!==undefined&&o.n!==null&&(e>0?q._s-o.b:o.a-q._s)<40)caja=true // recién salido de una unión tampoco se pasa el eje
    if(o!==undefined&&(e>0?q._s-o.b:o.a-q._s)<q._hl){adentro=true;dentro=o.n!==null&&o.n.fases>1}
    if(h!==undefined){
     const dc=(h.s-q._s)*e
     if(dc<=0){q._h+=e;q._sal=-1;q._nudo=null;if(!q._cr)q._can=0}
     else if(dc<60){
-     const raya=(e>0?h.a-q._s:q._s-h.b)-q._hl-.35;caja=raya<40;q._ry=raya;if(raya<0){adentro=true;dentro=dentro||h.n!==null&&h.n.fases>1}
+     const raya=(e>0?h.a-q._s:q._s-h.b)-q._hl-.35;caja=caja||raya<40;q._ry=raya;if(raya<0){adentro=true;dentro=dentro||h.n!==null&&h.n.fases>1}
      if(h.tipo===1&&q._nudo!==h.n){q._sal=escoger(q,h.n);q._nudo=h.n}
      if(h.tipo===1&&guia&&h.n.fases>1&&raya<14&&raya>.5&&(h.s<1||h.s>v.L-1))q._sal=porLado(q,h.n)
      const b=h.n&&q._sal>=0?h.n.brazos[q._sal]:null,sigue=b&&b.v===v&&b.dir===e
@@ -747,6 +748,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   q._ze+=dt*q.v*(q._f===1?.55:.3);const ond=q._g===0&&q.v>.8&&q._pa===0?(q._f===1?.3*sin(q._ze):q._f===0&&q.bici<2?.07*sin(q._ze):0):0
   q._p=topa(pu+ond,min(.36,W*.4),max(.4,W-q._r-.05))
   // Puesto en el carril, cada tercio de segundo; abrirse para adelantar empieza con una mirada por encima del hombro.
+  if(dentro&&q._u<q._r+.06)dentro=false // quien quedó sobre el eje vuelve a su lado donde sea
   if(dentro&&jug.hay&&abs(jug.x-q.x)<7&&abs(jug.z-q.z)<7)dentro=false // al jugador se le esquiva donde sea
   if(dentro)q._m=q._u
   if((q._de-=dt)<=0&&q._g===0&&!dentro){
@@ -777,6 +779,8 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   for(let i=0;i<n;i++){
    const j=NI[i],o=j>=0?A[j]:null,mio=o&&o.lider===q.lider,ad=ND[i],ju=q._hl+NH[i];if(ad<=0)continue
    if(mio&&(q.clase==='perro'||o.clase==='perro'||abs(NL[i])>q._r+NR[i]+.03))continue
+   // Los de frente por su propio lado no estorban, por angosta que sea la vía.
+   if(o&&o._v===v&&o._e!==e&&q._g<2&&o._g<2&&q._u>=q._r+.03&&o._u>=o._r+.03&&q._m>=q._r+.03)continue
    if(o&&q._bl>7&&(o._v!==v||q._g===2||o._g===2))continue // dos trancados en una unión: se escurren uno junto al otro
    if(o&&q._g===2&&q._ge===q._go&&q._vu===null&&o._g===0&&o.v<.6)continue // le están abriendo campo: da la vuelta sin titubear
    const hueco=ad-ju,vj=NV[i],cierra=q.v-vj,an=q._r+NR[i]+(j===-1?.22:.07),la=NL[i],tt=cierra>.05?max(0,hueco)/cierra:9
