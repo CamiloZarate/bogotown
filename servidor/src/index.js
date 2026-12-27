@@ -58,7 +58,11 @@ export class Plaza extends DurableObject{
   constructor(ctx,env){super(ctx,env);this.mesa=new Mesa()}
   async fetch(request){
     if(request.headers.get('Upgrade')!=='websocket')return new Response('Se espera WebSocket',{status:426})
-    if(this.ctx.getWebSockets().length>=CUPO)return new Response('Sala llena',{status:403})
+    if(this.ctx.getWebSockets().length>=CUPO){
+      const mudo=this.mesa.mudo(this.ctx.getWebSockets())
+      if(!mudo)return new Response('Sala llena',{status:403})
+      this.salir(mudo)
+    }
     const [cliente,servidor]=Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(servidor)
     this.mesa.sumar(servidor,this.ctx.getWebSockets())

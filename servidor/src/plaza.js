@@ -9,6 +9,8 @@ const CADA=95,CERCA=450,LEJOS=10,DATOS=11
 // Freno por jugador: una ráfaga de 120 mensajes y 60 por segundo sostenidos. Un jugador normal manda unos 12, y con
 // ametralladora, 35. A quien siga pasándose se le cierra la conexión.
 const RAFAGA=120,RITMO=60,PACIENCIA=400
+// Chat, partidas y caídas: ocho seguidas y luego una por segundo. Un golpe sólo vale a menos de ALCANCE metros.
+const POCAS=8,LENTAS=new Set(['chat','partida','cae']),ALCANCE=200
 const REENVIAR=new Set(['tiro','puno','golpe','baja','cae','chat','partida'])
 
 export class Mesa{
@@ -17,8 +19,8 @@ export class Mesa{
  recordar(ws){
   let j=this.gente.get(ws)
   if(!j){
-   const {id,nombre=''}=ws.deserializeAttachment()||{}
-   this.gente.set(ws,j={ws,id,nombre,d:null,f:null,nuevo:false,fichas:RAFAGA,visto:this.ahora(),sobra:0})
+   const {id,nombre='',f=null}=ws.deserializeAttachment()||{}
+   this.gente.set(ws,j={ws,id,nombre,d:null,f,pocas:POCAS,golpeo:null,nuevo:false,fichas:RAFAGA,visto:this.ahora(),sobra:0})
   }
   return j
  }
@@ -32,7 +34,7 @@ export class Mesa{
  // false: hay que cerrar esta conexión.
  frenar(j){
   const t=this.ahora()
-  j.fichas=Math.min(RAFAGA,j.fichas+(t-j.visto)*RITMO/1000);j.visto=t
+  j.fichas=Math.min(RAFAGA,j.fichas+(t-j.visto)*RITMO/1000);j.pocas=Math.min(POCAS,j.pocas+(t-j.visto)/1000);j.visto=t
   if(j.fichas>=1){j.fichas--;j.sobra=Math.max(0,j.sobra-.5);return true}
   j.sobra++
   return j.sobra<=PACIENCIA?null:false
@@ -52,28 +54,34 @@ export class Mesa{
   }
   if(m.t==='entrar'){
    const estaba=!!j.nombre
-   j.nombre=String(m.nombre||'').replace(/[\u0000-\u001f]/g,'').trim().slice(0,18)||'Jugador'
-   ws.serializeAttachment({id:j.id,nombre:j.nombre})
+   j.nombre=(typeof m.nombre==='string'?m.nombre:'').replace(/[\u0000-\u001f]/g,'').trim().slice(0,18)||'Jugador'
+   ws.serializeAttachment({id:j.id,nombre:j.nombre,f:j.f})
    if(!estaba)this.avisar(j,JSON.stringify({t:'entrar',de:j.id,nombre:j.nombre}),todos)
    return true
   }
   if(!j.nombre)return true
   if(m.t==='f'){
    j.f={ve:typeof m.ve==='string'?m.ve.slice(0,40):'',b:Number.isSafeInteger(m.b)&&m.b>=0?m.b:0,v:Number.isInteger(m.v)&&m.v>=0&&m.v<=100?m.v:100}
+   ws.serializeAttachment({id:j.id,nombre:j.nombre,f:j.f})
    this.avisar(j,JSON.stringify({t:'f',de:j.id,...j.f}),todos)
    return true
   }
   if(!REENVIAR.has(m.t))return true
+  if(LENTAS.has(m.t)){if(j.pocas<1)return true;j.pocas--}
   m.de=j.id
   const salida=JSON.stringify(m),solo=m.t==='golpe'||m.t==='baja'
   for(const w of todos){
    const o=this.recordar(w)
-   if(o===j||solo&&o.id!==m.a||(m.t==='tiro'||m.t==='puno')&&!this.cerca(j,o))continue
+   if(o===j||solo&&o.id!==m.a)continue
+   // La baja sólo la concede quien acaba de recibir un golpe de ese jugador.
+   if(m.t==='golpe'){if(!j.d||!o.d||!this.cerca(j,o,ALCANCE))continue;o.golpeo=j.id}
+   if(m.t==='baja'){if(j.golpeo!==o.id)continue;j.golpeo=null}
+   if((m.t==='tiro'||m.t==='puno')&&!this.cerca(j,o))continue
    this.mandar(o,salida)
   }
   return true
  }
- cerca(a,b){return !a.d||!b.d||Math.hypot(a.d[0]-b.d[0],a.d[1]-b.d[1])<CERCA}
+ cerca(a,b,d=CERCA){return !a.d||!b.d||Math.hypot(a.d[0]-b.d[0],a.d[1]-b.d[1])<d}
  avisar(j,texto,todos){for(const w of todos)if(w!==j.ws)this.mandar(this.recordar(w),texto)}
  // De los que están lejos se manda una de cada diez: alcanza para el mapa y la lista.
  repartir(todos){
@@ -87,6 +95,11 @@ export class Mesa{
    if(partes.length)this.mandar(o,'{"t":"l","j":['+partes.join(',')+']}')
   }
   for(const [j] of movidos){j.nuevo=false;if(lejos)j.debe=false}
+ }
+ // Con la sala llena, el puesto de quien no se presentó en 15 s o lleva dos minutos callado (celular bloqueado, red caída).
+ mudo(todos){
+  const t=this.ahora()
+  return todos.map(w=>this.recordar(w)).filter(j=>t-j.visto>(j.nombre?120e3:15e3)).sort((a,b)=>a.visto-b.visto)[0]?.ws
  }
  salir(ws,todos){
   const j=this.gente.get(ws)??this.recordar(ws)
