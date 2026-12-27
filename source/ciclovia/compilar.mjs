@@ -8,7 +8,7 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import {casar,celdasDe,crearRed,enLinea,medir} from './red.mjs'
-import {agregados,alzas,corridas,cortes,desvios,guias,libres,prolongaciones,recortes,saltos,uniones} from './guias.mjs'
+import {agregados,alzas,cerrados,corridas,cortes,desvios,guias,libres,prolongaciones,recortes,saltos,uniones,vigente,vigentes} from './guias.mjs'
 import {centroSemaforo,haySemaforo} from '../../dist/semaforosDatos.js'
 
 globalThis.fetch=async p=>new Response(await readFile(new URL('../../dist/'+String(p).split('?')[0],import.meta.url)))
@@ -21,6 +21,7 @@ const xz=([lon,lat])=>{const n=(lat-4.6771797)*110585,e=(lon+74.0526848)*110954;
 const datos=JSON.parse(readFileSync(new URL('ruta.geojson',import.meta.url)))
 const oficiales=datos.features.map(({properties:p,geometry:g})=>({id:p.identificador_del_tramo,nombre:p.Nombre_Tramo,via:p['Dirección'],horario:p.Horario.match(/\d+:\d+/g).map(h=>{const [a,b]=h.split(':');return +a+b/60}),lineas:(g.type==='MultiLineString'?g.coordinates:[g.coordinates]).map(l=>l.map(xz))}))
 for(const [clave,l] of Object.entries(agregados)){const [id,i]=clave.split('.');oficiales.find(t=>t.id===id).lineas[+i]=l}
+for(const [clave,v] of Object.entries(vigentes)){const [id,i]=clave.split('.'),L=oficiales.find(t=>t.id===id).lineas;L[+i]=vigente(L[+i],v)}
 for(const [clave,l] of Object.entries(prolongaciones)){const [id,i]=clave.split('.'),L=oficiales.find(t=>t.id===id).lineas;L[+i]=[...L[+i],...l]}
 const red=crearRed(celdasDe(oficiales.flatMap(t=>t.lineas)))
 await cargarRelieve()
@@ -146,7 +147,7 @@ const marcar=P=>{for(let k=1;k<P.length;k++){const [x,z]=P[k-1],[X,Z]=P[k],l=hyp
 const cerrada=(x,z)=>{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)if(trazado.get((round(x/8)+i)+'_'+(round(z/8)+j))?.some(([a,b])=>hypot(a-x,b-z)<3.2))return true;return false}
 const prolongadas=()=>salida.flatMap(t=>t.lineas.filter(l=>prolongaciones[l.clave]).map(l=>l.P))
 const ajena=(P,x,z)=>prolongadas().some(Q=>Q!==P&&Q.some((q,k)=>{if(!k)return false;const [a,b,w]=Q[k-1],u=q[0]-a,v=q[1]-b,t=max(0,min(1,((x-a)*u+(z-b)*v)/(u*u+v*v||1)));return hypot(x-a-u*t,z-b-v*t)<min(w,q[2])}))
-function cruces(P){
+function cruces(P,clave){
  const sl=medir(P),H=[],pasa=[]
  for(let k=1;k<P.length;k++){
   const [x,z,w,y]=P[k-1],[X,Z,,Y]=P[k],u=X-x,v=Z-z,l=hypot(u,v);if(l<.05)continue
@@ -165,7 +166,8 @@ function cruces(P){
    if(prueba.length&&prueba.every(([a,b])=>cerrada(a,b)))continue
    // Bocacalle que da primero a la prolongación pegada a ésta: la valla va en aquélla.
    const f2=sale===1?1:-1;if((sale===1||sale===2)&&[.6,1.6,2.6].some(d=>ajena(P,ix-v/l*f2*(w+d-1.6),iz+u/l*f2*(w+d-1.6))))continue
-   H.push({s,x:ix,z:iz,m:e.w/seno,n:e.n,c:e.c,sale,aparte:abs(nivel-otro)>2.2})
+   const fijo=cerrados[clave]?.find(([a,b])=>hypot(a-ix,b-iz)<4)
+   H.push({s,x:ix,z:iz,m:e.w/seno,n:e.n,c:e.c,sale:fijo?fijo[2]:sale,cerrado:!!fijo,aparte:abs(nivel-otro)>2.2})
   }
  }
  // TransMilenio no está en la red de calles: su calzada a ras también es cruce con paso.
@@ -173,9 +175,9 @@ function cruces(P){
  H.sort((a,b)=>a.s-b.s)
  const G=[]
  for(const h of H){
-  const g=G.findLast(g=>g.aparte===h.aparte)
+  const g=G.findLast(g=>g.aparte===h.aparte&&g.cerrado===!!h.cerrado)
   if(g&&(h.s-h.m<g.s1+3||g.n.some(q=>q.n===h.n)&&h.s-h.m-g.s1<(h.c===3?12:22))){g.s0=min(g.s0,h.s-h.m);g.s1=max(g.s1,h.s+h.m);g.n.push(h)}
-  else G.push({s0:h.s-h.m,s1:h.s+h.m,n:[h],aparte:h.aparte})
+  else G.push({s0:h.s-h.m,s1:h.s+h.m,n:[h],aparte:h.aparte,cerrado:!!h.cerrado})
  }
  const R=[]
  for(const g of G){
@@ -183,7 +185,7 @@ function cruces(P){
   const s=(g.s0+g.s1)/2,[x,z]=enLinea(P,sl,s),jefe=[...g.n].filter(h=>!/^(Conector|Vía local|Vía de servicio)$/.test(h.n)).sort((a,b)=>b.c-a.c||b.m-a.m)[0]??g.n[0]
   const lados=g.n.reduce((a,h)=>a|h.sale,0)
   // Sin semáforo también hay paso de carros si la línea atraviesa una avenida que sigue abierta.
-  R.push({s,x,z,ancho:g.s1-g.s0,nombre:jefe.n,lados,principal:haySemaforo(x,z)||g.n.some(h=>h.c>=2)&&lados===3})
+  R.push({s,x,z,ancho:g.s1-g.s0,nombre:jefe.n,lados,principal:!g.cerrado&&(haySemaforo(x,z)||g.n.some(h=>h.c>=2)&&lados===3)})
  }
  return {R,pasa}
 }
@@ -223,7 +225,7 @@ for(const t of oficiales){
  salida.push({...t,lineas})
 }
 for(const t of salida)for(const l of t.lineas){
-  const {clave,oficial:L,juego,P:Q}=l,{R,pasa}=cruces(Q);l.cruces=R;l.pasa=pasa
+  const {clave,oficial:L,juego,P:Q}=l,{R,pasa}=cruces(Q,clave);l.cruces=R;l.pasa=pasa
   informe.push([clave,round(L),round(juego),Q.length,R.length,R.filter(c=>c.principal).length,pasa.length,round(max(...Q.map(p=>p[3]))*10)/10,round(min(...Q.map(p=>p[3]))*10)/10])
 }
 console.log('trazo oficial juego puntos cruces principales a_desnivel sube baja');for(const r of informe)console.log(r.join('  '))
