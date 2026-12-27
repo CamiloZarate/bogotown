@@ -70,6 +70,9 @@ if(!telefono){
  const gl=renderer.getContext(),declarar=gl.vertexAttribPointer?.bind(gl)
  if(declarar)gl.vertexAttribPointer=(i,n,tipo,normal,paso,desde)=>declarar(i,n===3&&paso===8&&tipo===gl.UNSIGNED_SHORT?4:n,tipo,normal,paso,desde)
 }
+// Three pide tres registros de errores al estrenar cada programa, y cada uno espera a que la GPU vacíe su cola. Sólo sirven para escribir
+// en la consola un sombreador que no compila: en celular no se piden.
+if(telefono)renderer.debug.checkShaderErrors=false
 const gl=renderer.getContext(),di=gl.getExtension('WEBGL_debug_renderer_info')
 export const software=di&&/swiftshader|llvmpipe/i.test(gl.getParameter(di.UNMASKED_RENDERER_WEBGL))
 brillo.activo&&=!mobile&&!software
