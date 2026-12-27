@@ -76,7 +76,7 @@ export function afluencia(h){
 }
 // Cruces controlados: cuánto pasan las bicicletas y cuánto espera la ciclovía a los carros. Todo sale de la hora y del sitio, así
 // el guardián, el tráfico y la gente ven lo mismo sin hablarse. `t` en segundos (el reloj del flujo).
-const VERDE=46,ROJO=21,LIBRA=4,PRISA=1.45
+const VERDE=46,ROJO=20,LIBRA=4,PRISA=1.45
 // Donde además se juntan dos ramales, todos los cruces de esa unión llevan el mismo ciclo: se espera una sola vez.
 // Ahí la cinta se cierra menos rato, porque para a la gente de todos los ramales a la vez.
 const ROJO_UNION=14,UNION=new WeakMap(),enCiclo=(c,t)=>{const m=UNION.get(c)??c;return (t+abs(m.x*.731+m.z*.417))%(VERDE+(UNION.has(c)?ROJO_UNION:ROJO))}
@@ -97,7 +97,7 @@ export function regulados(l){
 // Donde se juntan dos ramales de ciclovía se turnan por corriente (no por carros).
 // Donde se juntan dos ramales sin carros nadie hace turnos: se baja la velocidad, se busca el hueco y se sigue. A quien no puede andar en
 // PACIENCIA segundos (o ESTORBO, lejos de una unión) se le ignoran los demás durante SUELTO metros: mejor un roce que una fila.
-const PACIENCIA=1.8,ESTORBO=9,SUELTO=8,MEZCLA=2.7,CABEN=34
+const PACIENCIA=1.8,ESTORBO=12,SUELTO=8,MEZCLA=2.7,CABEN=34
 
 const angulo=a=>{a%=TAU;return a>PI?a-TAU:a<-PI?a+TAU:a}
 const topa=(v,a,b)=>v<a?a:v>b?b:v
@@ -465,7 +465,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     if(j>=0&&(mio||q._fa>0))continue
     const en=abs(la-c)<ancho||abs(lm-c)<ancho
     // Al lado o llegando por detrás en el hueco que quiero: no se puede.
-    if(abs(c-u)>.12&&la>lo-NR[i]-.1&&la<hi+NR[i]+.1&&abs(la-u)>=ancho*.8||en&&abs(c-u)>.12){
+    if(abs(c-u)>.12&&la>lo-NR[i]-.1&&la<hi+NR[i]+.1&&abs(la-u)>=ancho*.8&&(c-u)*(la-u)>0||en&&abs(c-u)>.12){
      const atras=-ad-junta;if(abs(ad)<junta+.35)costo+=30
      else if(ad<0&&NV[i]>q.v&&atras<(NV[i]-q.v)*(harto?.9:2.4)+(harto?.3:.7))costo+=harto?5:22
     }
@@ -631,7 +631,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     if(quiere&&(q._u>.85||q.quieto>8)&&(abs(v.kap[round(q._s/v.H)])<.045||q.quieto>20)){
      q._ga=fin&&falta<1.6;if(q._ga&&!q.gesto&&q._can>1)q.gesto=q._i&1?'descansa':'toma'
      const b=v.vuelta;b.v=v;b.s=q._s;b.dir=-e;b.a=atan2(-tx,tz)
-     if(q._can>10&&(q._fa=SUELTO)||solo(q)&&hayCampo(q,va?.65:1)){curva(q,b);q._g=2;q._sP=q._s;q.gesto='';q._md=25;q._go=v;q._vu=null;q._sal=-1;q._can=0}else if(q._ga||va)q._can+=dt
+     if(q._can>12&&(q._fa=SUELTO)||solo(q)&&hayCampo(q,va?.8:q._can>12?.85:1)){curva(q,b);q._g=2;q._sP=q._s;q.gesto='';q._md=25;q._go=v;q._vu=null;q._sal=-1;q._can=0}else if(q._ga||va)q._can+=dt
     }
    }
   }
@@ -699,6 +699,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    // Los de frente por su propio lado no estorban, por angosta que sea la vía.
    if(o&&o._v===v&&o._e!==e&&q._g<2&&o._g<2&&q._u>=q._r+.03&&o._u>=o._r+.03&&q._m>=q._r+.03)continue
    if(o&&q._g===2&&q._ge===q._go&&q._vu===null&&o._g===0&&o.v<.6)continue // le están abriendo campo: da la vuelta sin titubear
+   if(o&&vj0(NV[i])&&ad<ju*.8&&abs(NL[i])<(q._r+NR[i])*.8){acc=min(acc,-1.2);continue}
    const hueco=ad-ju,vj=NV[i],cierra=q.v-vj,an=q._r+NR[i]+(j===-1?.12:.07),la=NL[i],tt=cierra>.05?max(0,hueco)/cierra:9
    // Dónde estará cada uno, de lado, cuando lo alcance.
    const mi=topa(q._m-q._u,-q._wl*tt,q._wl*tt),su=o&&o._g!==2&&o._v===v?topa(NM[i]-la,-o._wl*tt,o._wl*tt):topa(NW[i]*min(tt,1.5),-3,3),l2=la+su-mi
@@ -732,6 +733,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  // Nadie se orilla a descansar donde la gente se está mezclando.
  const juntoAUnion=q=>{for(let i=0;i<J.length;i++)if(J[i].fases>1&&(J[i].x-q.x)**2+(J[i].z-q.z)**2<6400)return true;return false}
+ const vj0=v=>v>.4 // va para el mismo lado
  const cercaDeUnion=q=>{const H=q._v.hitos,h=H[q._h],o=H[q._h-q._e];return h!==undefined&&h.n!==null&&h.n.brazos.length>1&&abs(h.s-q._s)<16||o!==undefined&&o.n!==null&&o.n.brazos.length>1&&abs(o.s-q._s)<16}
  // El patinador se va de un lado al otro con cada empuje; la patineta dibuja eses largas.
  const vaiven=q=>q._f===6?.1*sin(TAU*q.fase)*min(1,q.v*.4):q._f===7?.15*sin(q.rodado*.52)*min(1,q.v*.4):0
