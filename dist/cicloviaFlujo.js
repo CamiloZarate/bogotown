@@ -60,7 +60,7 @@ const PLANTILLAS=[
 // Los niños van en `biciNino` y `biciSilla`, siempre con un adulto; las demás clases son adultos. Un grupo con niños vive en un pedazo
 // de calle entre dos cruces con carros: da la vuelta 25 m antes de la raya, nunca cruza ni nace en un cruce, y si aparece un
 // peligro (un motor, un arma) a menos de 80 m, no está.
-const CRIOS=PLANTILLAS.map(p=>p.m.some(m=>m[0]==='biciNino'||m[0]==='biciSilla')?1:0),SIN_NINOS=84,SIN_NACER=104,VUELTA=25,PEDAZO=45
+const CRIOS=PLANTILLAS.map(p=>p.m.some(m=>m[0]==='biciNino'||m[0]==='biciSilla')?1:0),SIN_NINOS=84,SIN_NACER=104,VUELTA=25,PEDAZO=110
 // Zona del tramo oficial: cuánta gente hay y por cuánto se multiplica cada clase de grupo.
 const Z=(gente,m)=>PLANTILLAS.map(p=>{let k=1;for(const t in m)if(p.nombre.startsWith(t))k=m[t];return k}).concat(gente)
 const corriente=Z(1,{}),deRuta=Z(1.1,{ruta:2.6,peloton:4,monte:1.3}),barrio=Z(.72,{familia:2,silla:1.6,perro:1.4,ruta:.35,peloton:.15,paseo3:1.6}),
@@ -299,7 +299,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    v.ninos.length=0;let a=-1
    for(let i=0;i<=v.N;i++){
     const s=i*v.H;let libre=i<v.N&&s>v.lo+16&&s<v.hi-16
-    if(libre)for(const h of v.hitos){const m=h.cs.length?VUELTA:16;if(s>h.a-m&&s<h.b+m){libre=false;break}}
+    if(libre)for(const h of v.hitos){const m=h.n!==null&&h.n.fases>1?60:h.cs.length?VUELTA:16;if(s>h.a-m&&s<h.b+m){libre=false;break}}
     if(libre&&(v.malo[i]||v.W[i]<2.3))libre=false // ni en lo angosto, donde la vuelta tranca a todos
     if(libre){if(a<0)a=s}else if(a>=0){const b=s-v.H;if(b-a>=PEDAZO)v.ninos.push(a,b);a=-1}
    }
@@ -685,7 +685,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
       // Se acomoda antes de girar: a la derecha o hacia el centro; en la punta deja lugar para dar la vuelta.
       if(abs(cd)<.86&&dc<45)pu=izq?min(pu,W*.42):max(pu,W*.68)
       if(U&&dc<40)pu=max(pu,min(W-.6,q._f<3?1.45:.6))
-      const rueda3=q._f<3?3.2:1.6,ini=h.n.fases>1?abs((e>0?h.na:h.nb)-h.s)+q._hl+.35:U?abs(centro(h.n)-h.s):abs(cd)<.86?max(1.2,min(12,rueda3+anchoEn(b.v,b.s)*(izq?-.25:.5))):3
+      const rueda3=q._f<3?3.2:1.6,ini=h.n.ye?3.5:h.n.fases>1?abs((e>0?h.na:h.nb)-h.s)+q._hl+.35:U?abs(centro(h.n)-h.s):abs(cd)<.86?max(1.2,min(12,rueda3+anchoEn(b.v,b.s)*(izq?-.25:.5))):3
       const falta=dc-ini,vg=U?max(.9,sqrt(q._al*max(.45,q._u))):abs(cd)<.86?(rueda?2.7:9):9
       v0=min(v0,sqrt(vg*vg+1.7*max(0,falta)))
       // En un empalme o una punta no hay a quién cederle; si se pasó de la raya de una unión, gira desde donde va.
