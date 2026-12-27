@@ -93,8 +93,9 @@ export function* planeo(l,s0,s1,otras=[]){
   const s=i*cada;if(s<4||s>n-4||!libre(s,4))continue
   punto(l,s,q);const h=hash(clave,i),a=atan2(q.u,-q.v),desnivel=q.desnivel
   if(q.ancho<2.6)orillar(s,q,h)
-  if(q.ancho<2||ajena(q.x,q.z))continue
-  if(i%round(AVISO/cada)===3){
+  // En lo angosto, nada en la mitad: con una valla ahí no caben dos bicicletas.
+  if(q.ancho<2.4||ajena(q.x,q.z))continue
+  if(i%round(AVISO/cada)===3&&q.ancho>=2.9){
    const k=[0,1,0,2][floor(i/round(AVISO/cada))&3]
    poner('valla'+k,q.x,q.z,a+(h%9-4)*.012,{desnivel});solidos.push(capsula(q.x,q.z,a,.55,.12))
   }else poner('cono',q.x+((h>>>4)%9-4)*.012,q.z+((h>>>8)%9-4)*.012,(h%628)/100,{desnivel})
