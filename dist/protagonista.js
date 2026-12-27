@@ -866,7 +866,7 @@ function animaciones(T,{scene,clips,clone,medidas:m,poses},raiz,armasReales,sinE
 export function protagonista(T,scene,{persona,armasReales,sinEquipo=false}={}){
  const raiz=new T.Group(),medidas={},mediaVuelta=new T.Quaternion(0,1,0,0)
  raiz.name='Protagonista';raiz.visible=false
- raiz.userData.figuraSol=true
+ raiz.userData.figuraSol=raiz.userData.reflejado=true
  // Las consultas explícitas y la primera pose visible siempre se resuelven.
  const propagar=raiz.updateMatrixWorld
  raiz.updateMatrixWorld=function(forzar){

@@ -3,7 +3,7 @@ import {turnoGPU} from './prepararProgramas.js'
 // Los actores pertenecen a la simulación principal. Las seis direcciones del
 // entorno y los espejos leen la misma pose, sin volver a avanzar el reloj.
 export function esMovil(o){
- return o.userData.auto===true||o.userData.peaton===true
+ return o.userData.auto===true||o.userData.peaton===true||o.userData.reflejado===true
 }
 
 // Una malla por vehículo. Las lunas reflejadas reciben un tinte fijo para
@@ -95,6 +95,8 @@ function carroceria(T,g,mats,cache){
  }
  return geo
 }
+// Hasta dónde se reflejan las personas, en metros.
+const CERCA=25
 export function moviles(T,scene,copia,mats,camera,renderer,destino){
  const pintura=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  const sombras=mats.sonda.sombras
@@ -199,7 +201,7 @@ export function moviles(T,scene,copia,mats,camera,renderer,destino){
    const o=a.actor
    const d2=(o.position.x-p.x)**2+(o.position.z-p.z)**2
    const visible=(o.visible||o.userData.soloReflejo)&&
-    (a.auto?d2<Math.max(R.autosVidrio,R.sombraAutos>23?R.sombraAutos+5:0)**2&&d2>.64:d2<Math.max(25,R.sombraAutos>23?R.sombraAutos+5:0)**2)
+    (a.auto?d2<Math.max(R.autosVidrio,R.sombraAutos>23?R.sombraAutos+5:0)**2&&d2>.64:d2<Math.max(CERCA,R.sombraAutos>23?R.sombraAutos+5:0)**2)
    if(!visible){
     if(a.malla)a.malla.visible=false
     if(a.sombra)a.sombra.visible=false
@@ -225,9 +227,9 @@ export function moviles(T,scene,copia,mats,camera,renderer,destino){
      }
     }
     }
-    // El vidrio refleja al piloto simple aunque en la calle vaya la persona; la sombra ya la pone ella (sombras.js).
-    const sola=a.entera.userData.sinPiloto
-    if(sola){a.malla.geometry=o.userData.rider.visible||o.userData.jinete?a.entera:sola;a.silueta=o.userData.rider.visible?a.entera:sola}
+    // Si en la calle va la persona, el vidrio la refleja a ella; donde ya no alcanza (CERCA), queda el piloto simple. La sombra la pone ella.
+    const sola=a.entera.userData.sinPiloto,jinete=o.userData.jinete
+    if(sola){a.malla.geometry=o.userData.rider.visible||jinete&&(jinete==='figura'||d2>=CERCA*CERCA)?a.entera:sola;a.silueta=o.userData.rider.visible?a.entera:sola}
    }else if(!a.malla){
     // SkinnedMesh.clone(false) comparte los huesos, la geometría y el traje.
     // La esfera fija evita evaluar todos los vértices para cada cámara.
@@ -273,7 +275,7 @@ export function moviles(T,scene,copia,mats,camera,renderer,destino){
     copia.add(m)
    }
    // Más allá de su límite sigue viva para la sombra, pero no sale en los vidrios.
-   m.visible=a.auto?d2<R.autosVidrio**2:d2<25*25
+   m.visible=a.auto?d2<R.autosVidrio**2:d2<CERCA*CERCA
   }
  }
  actualizar.restaurar=()=>{
