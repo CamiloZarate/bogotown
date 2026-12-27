@@ -2,7 +2,7 @@
 // autónomos siguen validando sus carriles en espacio.cabeAuto.
 import {cars,traffic,ubicarAuto} from './cars.js'
 import {bloqueo} from './espacio.js'
-import {cierre} from './calzadaCerrada.js'
+import {cierre,chocaCuerpo} from './calzadaCerrada.js'
 import {chocaPilar} from './apoyos.js'
 const {sin,cos,abs,min,max,hypot,exp}=Math
 const listas=[cars,traffic],rodando=new Set(),plan=new Map()
@@ -17,6 +17,7 @@ const cerrada=(c,x,z)=>cierre.dentro&&c.tipo!=='bike'&&(c.nivel||0)<1&&cierre.de
 function fijo(c,x,z,a,piso){
  const nivel=c.nivel||0
  if(piso&&!piso.permiteAuto(x,z,a,c))return 1
+ if(cierre.gente&&c.tipo==='bike'&&nivel<1&&chocaCuerpo(x,z,.42,c.x,c.z))return 1
  const r=ancho(c)-.018,l=largo(c)-r,u=sin(a)*l,v=-cos(a)*l
  x-=sin(a)*centro(c);z+=cos(a)*centro(c)
  for(const t of apoyos){

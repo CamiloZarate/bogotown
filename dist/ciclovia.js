@@ -4,7 +4,7 @@
 // guardianes (cicloviaCalle.js).
 // Hay niños: por esas calzadas no entra ningún motor, y a nadie de la ciclovía lo alcanzan tiros, golpes ni carros.
 import {estado,horaBogota} from './cicloviaHorario.js'
-import {cerrarCalzadas} from './calzadaCerrada.js'
+import {cerrarCalzadas,cierre} from './calzadaCerrada.js'
 const {hypot,min}=Math
 const ALCANCE=230,REVISAR=20
 // Los carros paran unos segundos antes de que cruce la gente y arrancan cuando ya salió el último.
@@ -108,6 +108,7 @@ export function crearCiclovia({T,scene,camera,altura,telefono,circuitos=null,alC
    firma=f;lineas=cerca
    if(!flujo){
     flujo=mov.flujo({lineas,semilla:7,cupo:telefono?30:140,altura,hora:horaDeGente()});calle.paso=c=>flujo.paso(c);flujo.poner(obstaculos)
+    cierre.conos=calle.conos;cierre.gente=flujo.actores
    }
    else flujo.cambiar(lineas,p)
    calle.mostrar(lineas,p)

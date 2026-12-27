@@ -72,10 +72,10 @@ function franja(x,z,nx,nz,e,tope=12){
 export function planear(l,s0,s1,otras){const g=planeo(l,s0,s1,otras);for(;;){const r=g.next();if(r.done)return r.value}}
 // Lo mismo en turnos cortos: cada `next` es a lo sumo una bocacalle, media raya de cruce o un sitio de puesto.
 export function* planeo(l,s0,s1,otras=[]){
- const cosas=[],gente=[],cerradas=[],solidos=[],cruces=l.cruces??[],n=medida(l).at(-1),q={x:0,z:0,u:0,v:0,ancho:0,desnivel:0}
+ const cosas=[],gente=[],cerradas=[],solidos=[],conos=[],cruces=l.cruces??[],n=medida(l).at(-1),q={x:0,z:0,u:0,v:0,ancho:0,desnivel:0}
  for(const s of [s0,(s0+s1)/2,min(n,s1)]){punto(l,s,q);if(bloqueo(q.x,q.z,1.5,null,false)===2)return null}
  const clave=texto(String(l.id??''))+round(l.p[0]),turno=TURNO[l.tramo?.id]??TURNO['TRM'+String(l.tramo?.id??'').padStart(2,'0')]??[17,6,4]
- const poner=(que,x,z,a,extra)=>cosas.push({que,x,z,a,...extra})
+ const poner=(que,x,z,a,extra)=>{cosas.push({que,x,z,a,...extra});if(que==='cono')conos.push({x,z})}
  const mios=grupos(l),libre=(s,margen=0)=>!mios.some(g=>s>g.desde-RETIRO-margen&&s<g.hasta+RETIRO+margen)&&!cruces.some(c=>abs(c.s-s)<(c.ancho||8)/2+margen)
  // Donde dos ramales se juntan, lo de uno no puede quedar en el carril del otro.
  const ajena=(x,z,aire=.3)=>otras.some(o=>{
@@ -127,7 +127,7 @@ export function* planeo(l,s0,s1,otras=[]){
   gente.push({quien:1,x:x-S*.9+C*.3,z:z+C*.9+S*.3,a,gesto:4,alza:.53})
  }
  for(const g of gente)solidos.push({x:g.x,z:g.z,r:g.r??.28})
- return {cosas,gente,cerradas,solidos}
+ return {cosas,gente,cerradas,solidos,conos}
 
  function capsula(x,z,a,l2,r){const X=cos(a)*l2,Z=sin(a)*l2;return {x:x-X,z:z-Z,X:x+X,Z:z+Z,r}}
  // Donde la ciclovía empieza o termina sin empalmar con otra: valla hacia los carros y conos a los lados, con paso para salir.
@@ -505,7 +505,7 @@ const QUIETO=0,ATRAS=1,PARE=2,SIGA=3
 export function calle({T,scene,altura,telefono=false,paso=pasoFlujo,traer=traerGente}){
  const ALCANCE=telefono?95:190,CERCA=telefono?14:34,CUPO=telefono?260:900,PERSONAS=telefono?8:26,LEJOS_GENTE=telefono?55:120,MEDIA=telefono?9:22
  const raiz=new T.Group();raiz.name='Calle en ciclovía';raiz.userData.anticiparMateriales=true;scene.add(raiz)
- const solidos=[],cerradas=[],bloques=new Map(),cola=[],M=new T.Matrix4(),X=new T.Vector3(),Y=new T.Vector3(),Z=new T.Vector3(),color=new T.Color()
+ const solidos=[],conos=[],cerradas=[],bloques=new Map(),cola=[],M=new T.Matrix4(),X=new T.Vector3(),Y=new T.Vector3(),Z=new T.Vector3(),color=new T.Color()
  let lineas=[],vivo=true,reloj=0,turno=0,espera=0,px=0,pz=0,sucio=false
  // El alias evita que Three r178 reevalúe el programa en cada dibujo (ver vendedores.js).
  const lote=(cupo,vertices,indices,material,nombre)=>{
@@ -640,8 +640,8 @@ void main() {
   cola.sort((a,b)=>b.d-a.d)
  }
  function recoger(){
-  solidos.length=cerradas.length=0
-  for(const b of bloques.values())if(b.plan&&b.d<120){for(const s of b.plan.solidos)solidos.push(s)}
+  solidos.length=cerradas.length=conos.length=0
+  for(const b of bloques.values())if(b.plan&&b.d<120){for(const s of b.plan.solidos)solidos.push(s);for(const c of b.plan.conos)conos.push(c)}
   for(const b of bloques.values())if(b.plan)for(const c of b.plan.cerradas)cerradas.push(c)
   sucio=false
  }
@@ -692,7 +692,7 @@ void main() {
   }
  }
  return {
-  raiz,solidos,cerradas,
+  raiz,solidos,conos,cerradas,
   get listo(){return !!muebles&&!cola.length},get gente(){return !!grupo},
   get cuenta(){let n=0,g=0;for(const b of bloques.values())if(b.plan){n+=b.ids.length;g+=b.plan.gente.length}return {bloques:bloques.size,piezas:n,gente:g,plazas:plazas.filter(q=>q.g).length,cola:cola.length}},
   // Para las pruebas: todo lo puesto en la calle.
@@ -714,7 +714,7 @@ void main() {
    detallar()
   },
   liberar(){
-   vivo=false;scene.remove(raiz);solidos.length=cerradas.length=0;bloques.clear()
+   vivo=false;scene.remove(raiz);solidos.length=cerradas.length=conos.length=0;bloques.clear()
    if(muebles){muebles.material.dispose();muebles.dispose()}
    if(grupo){grupo.material.dispose();grupo.dispose();silueta.dispose()}
    mapa?.dispose();textura?.dispose();huesos?.dispose();for(const g of hechas)g.dispose()
