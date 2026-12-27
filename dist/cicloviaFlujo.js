@@ -78,7 +78,8 @@ export function afluencia(h){
 // el guardián, el tráfico y la gente ven lo mismo sin hablarse. `t` en segundos (el reloj del flujo).
 const VERDE=46,ROJO=21,LIBRA=4,PRISA=1.45
 // Donde además se juntan dos ramales, todos los cruces de esa unión llevan el mismo ciclo: se espera una sola vez.
-const UNION=new WeakMap(),enCiclo=(c,t)=>{const m=UNION.get(c)??c;return (t+abs(m.x*.731+m.z*.417))%(VERDE+ROJO)}
+// Ahí la cinta se cierra menos rato, porque para a la gente de todos los ramales a la vez.
+const ROJO_UNION=14,UNION=new WeakMap(),enCiclo=(c,t)=>{const m=UNION.get(c)??c;return (t+abs(m.x*.731+m.z*.417))%(VERDE+(UNION.has(c)?ROJO_UNION:ROJO))}
 export const paso=(cruce,t)=>enCiclo(cruce,t)<VERDE
 const quedaPaso=(c,t)=>VERDE-enCiclo(c,t) // segundos de paso que quedan; negativo, cerrado
 // La raya de espera va a RETIRO metros del borde de la calle que cruza, detrás de la cinta del guardián. Cruces tan seguidos que
@@ -698,7 +699,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    // Los de frente por su propio lado no estorban, por angosta que sea la vía.
    if(o&&o._v===v&&o._e!==e&&q._g<2&&o._g<2&&q._u>=q._r+.03&&o._u>=o._r+.03&&q._m>=q._r+.03)continue
    if(o&&q._g===2&&q._ge===q._go&&q._vu===null&&o._g===0&&o.v<.6)continue // le están abriendo campo: da la vuelta sin titubear
-   const hueco=ad-ju,vj=NV[i],cierra=q.v-vj,an=q._r+NR[i]+(j===-1?.22:.07),la=NL[i],tt=cierra>.05?max(0,hueco)/cierra:9
+   const hueco=ad-ju,vj=NV[i],cierra=q.v-vj,an=q._r+NR[i]+(j===-1?.12:.07),la=NL[i],tt=cierra>.05?max(0,hueco)/cierra:9
    // Dónde estará cada uno, de lado, cuando lo alcance.
    const mi=topa(q._m-q._u,-q._wl*tt,q._wl*tt),su=o&&o._g!==2&&o._v===v?topa(NM[i]-la,-o._wl*tt,o._wl*tt):topa(NW[i]*min(tt,1.5),-3,3),l2=la+su-mi
    if((abs(la)<an&&(abs(l2)<an||hueco<.7+cierra*.55))||(abs(l2)<an&&tt<4)||la*l2<0&&tt<4){
