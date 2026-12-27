@@ -97,12 +97,12 @@ export function regulados(l){
 // Donde se juntan dos ramales de ciclovía se turnan por corriente (no por carros).
 // Donde se juntan dos ramales a la misma altura se dan paso por demanda, como cuando la gente se cede: sigue la corriente que va
 // pasando hasta que alguien de la otra lleva CEDE segundos en la raya; entonces se cierra en AVISO segundos y, libre la unión, pasa el otro.
-const CEDE=7,MINIMO=6,AVISO=2.5,LIBRE=1.5
+const CEDE=7,CEDE_YE=4,MINIMO=6,AVISO=2.5,LIBRE=1.5
 const quedaTurno=(n,f,t)=>n.fases<2||f>=n.fases?99:f===n.turno?(n.cierra<0?99:n.cierra-t):f===n.antes&&t<n.desde?-.5:-9
 function turnar(n,t){
  if(n.cierra>=0&&t>=n.cierra){n.antes=n.turno;n.turno=n.sigue;n.desde=n.cierra+LIBRE;n.cierra=-1}
  // Con los carros pasando nadie se mueve: al abrir sale primero el que más ha esperado.
- const cerrado=n.c&&!paso(n.c,t);let g=-1,m=cerrado?n.pide[n.turno]:CEDE
+ const cerrado=n.c&&!paso(n.c,t);let g=-1,m=cerrado?n.pide[n.turno]:n.ye?CEDE_YE:CEDE
  for(let f=0;f<n.fases;f++)if(f!==n.turno&&n.pide[f]>m){m=n.pide[f];g=f}
  if(g>=0){if(cerrado){n.turno=g;n.desde=t;n.cierra=-1}else if(n.cierra<0&&t-n.desde>MINIMO){n.sigue=g;n.cierra=t+AVISO}}
  for(let f=0;f<n.fases;f++)n.pide[f]=0
@@ -668,7 +668,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
        // El que gira en una unión sale de la raya cuando ve libre todo el camino. Si se cansa de esperar, sigue derecho.
        if(pasa&&raya<1.2+q.v*.5){
         const sP=h.n.ye?(e>0?max(q._s,h.s-3.5):min(q._s,h.s+3.5)):e>0?max(q._s,h.na-q._hl-.35):min(q._s,h.nb+q._hl+.35)
-        curva(q,b,sP);if(!enFila(q)||q._can<20&&salidaLlena(q,h,b)||!despejado(q,h.n,izq,sin(b.a-q.a)))pasa=false;else if(raya<.15){q._g=1;q._sP=sP;q._go=v;q._br=b;q._sal=-1}
+        curva(q,b,sP);if(!(h.n.ye&&f0===0)&&(!enFila(q)||q._can<20&&!h.n.ye&&salidaLlena(q,h,b)||!despejado(q,h.n,izq,sin(b.a-q.a))))pasa=false;else if(raya<.15){q._g=1;q._sP=sP;q._go=v;q._br=b;q._sal=-1}
        }
        if(!pasa&&q.v<.1&&raya<1.5&&(q._can+=dt)>26){q._can=0;for(let k=0;k<h.n.brazos.length;k++)if(h.n.brazos[k].v===v&&h.n.brazos[k].dir===e)q._sal=k}
        if(!pasa)tope=raya
