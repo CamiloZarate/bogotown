@@ -336,7 +336,7 @@ function manosVista(T,largo,{piel=0xba856a,dorso=0xc58f74,manga=0x293a48,apoyo=[
 async function coloresPersona(T,clave){
  const modelo=await modeloPersona(clave)
  if(!modelo.asset?.extras?.realista)return null
- const malla=modelo.scene.getObjectByProperty('isSkinnedMesh',true),imagen=malla.material.map.image
+ const malla=modelo.scene.getObjectByProperty('isSkinnedMesh',true),imagen=await modelo.lamina()
  // Para el promedio basta una miniatura. Evitar leer 4 MiB de la GPU.
  const w=128,h=128,lienzo=new OffscreenCanvas(w,h).getContext('2d')
  lienzo.drawImage(imagen,0,0,w,h)
