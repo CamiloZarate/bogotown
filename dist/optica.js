@@ -1,4 +1,5 @@
-import {topeEspejos} from './nivelGrafico.js'
+import {topeEspejos,conSliders,R} from './nivelGrafico.js'
+import {telefono} from './telefono.js'
 import {luzReflejo,sereno} from './luzDelDia.js'
 import {lejana} from './sombraLejana.js'
 // El color y la distancia pertenecen al mismo cuadro, tanto en el espejo
@@ -7,7 +8,8 @@ import {lejana} from './sombraLejana.js'
 // curvos, cercanos y en movimiento; ver cars.js). 'postes': también, pero de
 // lejos y en marcha usan el reflejo sereno, como las fachadas.
 // Cuántas fachadas pueden tener espejo exacto a la vez.
-export const ESPEJOS=topeEspejos
+// En celular sólo se reparten los de su único paso (reflejos.js): recorrer los demás, siempre en cero, alargaba cada programa.
+export const ESPEJOS=telefono&&!conSliders?Math.min(topeEspejos,R.espejos):topeEspejos
 // Datos de los espejos que comparten todos los vidrios.
 export function datosEspejos(T){
  const n=ESPEJOS,serie=f=>Array.from({length:n},f)
