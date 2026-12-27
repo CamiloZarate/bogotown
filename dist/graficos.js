@@ -3,6 +3,7 @@
 // veces como mucho, para no quedar dando vueltas. En computador, una vez, y sólo mientras carga: jugando, Three recupera el
 // contexto solo.
 import {telefono} from './telefono.js'
+import {VERSION} from './version.js'
 const CLAVE='bogotown.graficos',VECES=2,VENTANA=1800000,JUGADO=180000
 export {telefono as movil}
 // Cuántas recargas van desde la última vez que se pudo jugar tres minutos. Devuelve si se puede otra, y la anota. Con una
@@ -32,7 +33,21 @@ export function volver(avisar,espera=1500,veces=telefono?VECES:1){
  // Darle tiempo al sistema de recoger lo que soltó.
  setTimeout(()=>location.reload(),espera)
 }
+// Una pestaña guardada puede abrir la página de una versión anterior y recibir ya los módulos de ésta. No encajan, y la carga
+// fallaba a los varios segundos. Se nota aquí, antes de bajar lo pesado: se pide la página de nuevo, una vez por versión.
+export function actualizar(pagina=globalThis.document?.documentElement?.dataset.version,donde=()=>sessionStorage,recargar=()=>location.reload()){
+ if(!pagina||pagina===VERSION)return false
+ // Sin dónde anotar no se recarga: podría no parar nunca. Hay navegadores en que sólo nombrarlo ya falla.
+ try{
+  const guardar=donde()
+  if(guardar.getItem('bogotown.version')===VERSION)return false
+  guardar.setItem('bogotown.version',VERSION)
+ }catch{return false}
+ recargar()
+ return true
+}
 export async function abrirGraficos(lienzo,opciones,avisar){
+ if(actualizar())return new Promise(()=>{})
  const gl=lienzo.getContext('webgl2',opciones)
  if(!gl)return gl
  if(gl.isContextLost()){
