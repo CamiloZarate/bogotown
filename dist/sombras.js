@@ -208,7 +208,7 @@ export function sombras(T,renderer,camera,sun,ligero,hardware=false){
    if(s.isSkinnedMesh)s.bindMatrixInverse=m.bindMatrixInverse
    escena.add(s)
   }
-  a.sol.geometry=m.geometry
+  a.sol.geometry=a.silueta??m.geometry
   a.sol.visible=true
   u.hayActores.value=1
  }

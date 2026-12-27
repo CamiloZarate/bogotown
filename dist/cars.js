@@ -966,6 +966,16 @@ export function programasAutos(){
  // además las variantes individuales de la pintura y la moldura.
  return [mats.auto,acabado,cristal,farosReales(q),ruedas(q,new T.Vector4())]
 }
+// Una malla mínima por pieza del lote de carros reales (piezasReales): el lote cambia la clave del programa.
+export function mallasAutos(){
+ const q=[...traffic,...cars].find(q=>q.real&&q.lejos)
+ return q?[0,1,2].map(i=>{
+  const material=i?q.lejos[i].material:mats.auto,b=new T.BatchedMesh(1,3,3,materialesLote.get(material)??material)
+  if(!i)b.setColorAt(b.addInstance(b.addGeometry(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(9,3)).setIndex([0,1,2]))),new T.Color())
+  b.receiveShadow=true
+  return b
+ }):[]
+}
 function faros(q){
  const m=new T.MeshBasicMaterial({map:atlasFaro,side:T.DoubleSide,vertexColors:true})
  m.customProgramCacheKey=()=> 'pilotos'

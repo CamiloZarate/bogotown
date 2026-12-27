@@ -2,7 +2,7 @@ import {radioCopas} from './nivelGrafico.js'
 import {relojSolar,leerHora,prepararCielo} from './cielo.js'
 import {luzDelDia,iluminarReflejos,sereno} from './luzDelDia.js'
 import {solGradual} from './solGradual.js'
-import {vidrioGLSL,conectar,datosEspejos} from './optica.js'
+import {vidrioGLSL,conectar,caminoReflejo,datosEspejos} from './optica.js'
 import {reflejar} from './metal.js'
 import {reflejos} from './reflejos.js'
 import {sombras,adelantoSol} from './sombras.js'
@@ -23,6 +23,7 @@ import {conCortina} from './muroCortina.js'
 import {soltarLienzos,soltarImagen} from './soltar.js'
 import {telefono} from './telefono.js'
 import {insistir} from './turnos.js'
+import {apartes,abrirAparte} from './texturasAparte.js'
 import {brillo,darBrillo,orientarCielo,corregirAlbedo,hojaClara,destelloGLSL} from './brillo.js'
 import * as T from './three.module.min.js';
 export {T}
@@ -70,6 +71,9 @@ if(!telefono){
  const gl=renderer.getContext(),declarar=gl.vertexAttribPointer?.bind(gl)
  if(declarar)gl.vertexAttribPointer=(i,n,tipo,normal,paso,desde)=>declarar(i,n===3&&paso===8&&tipo===gl.UNSIGNED_SHORT?4:n,tipo,normal,paso,desde)
 }
+// Three pide tres registros de errores al estrenar cada programa, y cada uno espera a que la GPU vacíe su cola. Sólo sirven para escribir
+// en la consola un sombreador que no compila: en celular no se piden.
+if(telefono)renderer.debug.checkShaderErrors=false
 const gl=renderer.getContext(),di=gl.getExtension('WEBGL_debug_renderer_info')
 export const software=di&&/swiftshader|llvmpipe/i.test(gl.getParameter(di.UNMASKED_RENDERER_WEBGL))
 brillo.activo&&=!mobile&&!software
@@ -279,7 +283,7 @@ export function addMat(key,map,props={},shader='',uniforms={}){
     `)
    }
    const muro=muros.has(key)
-   s.fragmentShader=(cristal?vidrioGLSL+(brillo.activo?destelloGLSL:''):'')+'uniform float timeOfDay,enVuelo; varying vec3 vW;\n'+(muro||key==='urbano'?camposMuro:'')+Object.entries(uniforms).filter(([,v])=>v!==mats.sonda).map(([k,v])=>'uniform '+(v.isMatrix4?'mat4':'sampler2D')+' '+k+';').join('\n')+'\n'+s.fragmentShader.replace('#include <opaque_fragment>',(muro?murosGLSL:'')+(key==='urbano'?conPatina(shader):key==='glass'?conCortina(shader):shader)+'\n#include <opaque_fragment>')
+   s.fragmentShader=(cristal?caminoReflejo()+vidrioGLSL+(brillo.activo?destelloGLSL:''):'')+'uniform float timeOfDay,enVuelo; varying vec3 vW;\n'+(muro||key==='urbano'?camposMuro:'')+Object.entries(uniforms).filter(([,v])=>v!==mats.sonda).map(([k,v])=>'uniform '+(v.isMatrix4?'mat4':'sampler2D')+' '+k+';').join('\n')+'\n'+s.fragmentShader.replace('#include <opaque_fragment>',(muro?murosGLSL:'')+(key==='urbano'?conPatina(shader):key==='glass'?conCortina(shader):shader)+'\n#include <opaque_fragment>')
    if(indirecta)mats.iluminacion.instalar(s)
    solMovil.instalar(s,key)
    mats.nubes?.instalar(s)
@@ -321,22 +325,31 @@ function ladrilloVirrey(){
  map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=8;map.colorSpace=T.SRGBColorSpace
  addMat('ladrilloVirrey',null,{map})
 }
+// Las texturas que todavía vienen en camino (texturasAparte.js): los materiales no las esperan, el primer dibujo sí.
+export let texturasListas=Promise.resolve()
 export async function setup(){
  anticiparActores()
  const gi=new URLSearchParams(globalThis.location?.search).get('gi')
  const luz=gi==='0'?null:prepararLuz(T,gi)
  const files='red_brick red_bricks_04 red_bricks_04N concrete_wall_004 concrete_pavement_02 concrete_pavement_02N concrete_floor_02 red_brick_pavers asphalt_02 asphalt_02N cesped cortezas oak ash arbolado sky ao wooden_lounge lebombo variacion_suelo granos_asfalto'.split(' ')
  let n=0
+ const llegan=[]
  await Promise.all(files.map(async k=>{
-  const t=tex[k]=await insistir(()=>loader.loadAsync(k+(k==='sky'?'.jpg?cumulos':k=='ao'?'.png':k==='asphalt_02'||k==='asphalt_02N'?'.webp?v=2':'.webp'))).catch(()=>{throw Error('Falta la imagen '+k)})
+  const falta=()=>{throw Error('Falta la imagen '+k)}
+  let t,traer
+  if(apartes.has(k))[t,traer]=abrirAparte(T,renderer,k+'.webp')
+  else t=await insistir(()=>loader.loadAsync(k+(k==='sky'?'.jpg?cumulos':k=='ao'?'.png':k==='asphalt_02'||k==='asphalt_02N'?'.webp?v=2':'.webp'))).catch(falta)
+  tex[k]=t
   if(!k.endsWith('N')&&k!=='ao'&&k!=='variacion_suelo'&&k!=='granos_asfalto')t.colorSpace=T.SRGBColorSpace
   if(!['ash','oak','arbolado','ao','sky'].includes(k))t.wrapS=t.wrapT=T.RepeatWrapping
   if(k!=='variacion_suelo'&&k!=='arbolado')t.anisotropy=maxAniso
   // La oclusión del núcleo sólo se lee en rojo: un byte por texel, no cuatro.
   if(k==='ao')t.format=T.RedFormat
-  if(telefono)t.onUpdate=soltarImagen
+  if(traer)llegan.push(traer().catch(falta))
+  else if(telefono)t.onUpdate=soltarImagen
   $('#track').style.setProperty('--avance',++n/(files.length+3))
  }))
+ texturasListas=Promise.all(llegan);texturasListas.catch(()=>{})
  if(luz){
   mats.iluminacion=await luz
   if(mats.iluminacion.restaurar)renderer.domElement.addEventListener('webglcontextrestored',mats.iluminacion.restaurar)
