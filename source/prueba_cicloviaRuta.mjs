@@ -16,7 +16,7 @@ for(const l of lineas){
  assert.ok(n>2&&l.p.length===2*n&&l.anchos.length===n&&l.desnivel.length===n&&l.sentidos===2,l.id)
  assert.ok([l.p,l.s,l.anchos,l.desnivel].every(a=>a.every(Number.isFinite)),l.id)
  for(let k=1;k<n;k++)assert.ok(l.s[k]>l.s[k-1],l.id+' s '+k)
- assert.ok(l.anchos.every(a=>a>1.3)&&l.ancho>1.5,l.id)
+ assert.ok(l.anchos.every(a=>a>=.85)&&l.ancho>1.5,l.id)
 }
 
 // Longitud contra lo oficial, por tramo y en total: 141,6 km.

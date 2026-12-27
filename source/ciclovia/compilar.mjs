@@ -198,7 +198,7 @@ for(const t of oficiales){
   for(const [de,a] of uniones)if(de===clave)l=null;else if(a===clave){const [T,I]=de.split('.');const extra=oficiales.find(o=>o.id===T).lineas[+I];l=[...extra,...l.slice(1)]}
   if(!l)continue
   for(const [a,b,puntos] of desvios[clave]||[]){const s=medir(l);l=[...l.filter((_,k)=>s[k]<a),enLinea(l,s,a).slice(0,2),...puntos,enLinea(l,s,b).slice(0,2),...l.filter((_,k)=>s[k]>b)]}
-  const sl=medir(l),L=sl.at(-1),G=guias[clave]||[],F=(libres[clave]||[]).map(([a,b,w])=>[Array.isArray(a)?sl[l.findIndex(p=>p[0]===a[0]&&p[1]===a[1])]:a,b??L,w])
+  const sl=medir(l),L=sl.at(-1),G=guias[clave]||[],F=(libres[clave]||[]).map(([a,b,w])=>[...[a,b??L].map(q=>Array.isArray(q)?sl[l.findIndex(p=>p[0]===q[0]&&p[1]===q[1])]:q),w])
   const extra=(c,co,s)=>{let m=0;for(const [a,b,lado,nombre] of G)if(s>=a&&s<=(b??L)){if(c.e.s&&lado&&co*lado<.3)m+=60;if(nombre&&!nombre.test(c.e.n))m+=40}return m}
   // Alternar trozos casados y trozos libres.
   let P=[],desde=0
