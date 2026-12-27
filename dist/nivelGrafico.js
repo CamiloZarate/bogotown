@@ -37,7 +37,8 @@ export const R={...PASOS[0],
  // Lo que entra al reflejo sin copiarse (gemelas.js) y la bruma de lo lejano.
  cerros:1,ciudad:1,puentes:1,semaforos:1,arboles:1,bruma:1,
  // Cuadras a pie y en carro: cargadas, con los edificios de verdad y con todo el detalle.
- cargar:movil?406:corto?530:1500,medio:corto?214:1500,fino:movil?88:corto?120:400,armado:1,
+ // El Android flojo no arma el detalle fino: en un Mali-G51 son 200 mil triángulos y 65 MB menos por cuadro.
+ cargar:movil?406:corto?530:1500,medio:corto?214:1500,fino:ligero?0:movil?88:corto?120:400,armado:1,
  // Carros: modelo completo (42: la regla de siempre) y presencia en los vidrios. Sombra de sol de carros, buses y gente.
  autos:corto?42:120,autosVidrio:corto?42:44,sombraAutos:corto?23:119,
  // Parqueados en la calle, y árboles con volumen antes de pasar a lámina.
