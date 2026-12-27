@@ -268,7 +268,10 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    for(const b of n.brazos){const v=b.v;if(v.hitos.some(h=>h.n===n))continue
     // La raya de cada brazo queda donde ya no estorba a los demás ramales, aunque se junten torcidos.
     const raya=dir=>{const c=n.brazos.find(k=>k.v===v&&k.dir===dir);if(!c)return b.s;if(n.fases<2)return b.s+dir
-     let d=3;for(;d<44;d++){lugar(v,b.s+dir*d,0);const x=O[0],z=O[1];let libre=true;for(const k of n.brazos)if(k.v!==v){proyectar(k.v,x,z);if(O[6]<anchoEn(k.v,O[4])+2.8){libre=false;break}}if(libre)break}
+     // Cuenta toda la franja por la que se llega, no sólo el eje: en una unión en Y la orilla sigue estorbando varios metros más.
+     let d=3;for(;d<44;d++){const u=b.s+dir*d,W=anchoEn(v,u);let libre=true
+      for(let l=0;l<3&&libre;l++){lugar(v,u,-dir*W*l*.45);const x=O[0],z=O[1];for(const k of n.brazos)if(k.v!==v){proyectar(k.v,x,z);if(O[6]<anchoEn(k.v,O[4])+(l?1.1:2.8)){libre=false;break}}}
+      if(libre)break}
      return b.s+dir*d}
     const na=raya(-1),nb=raya(1),u={tipo:1,s:b.s,a:na,b:nb,na,nb,d:na,h:nb,cs:[],n,fa:0,fb:0}
     for(let k=v.hitos.length-1;k>=0;k--){const h=v.hitos[k];if(h.tipo===0&&h.a<u.b+14&&h.b>u.a-14){u.a=min(u.a,h.a);u.b=max(u.b,h.b);u.d=min(u.d,h.d);u.h=max(u.h,h.h);u.cs.push(...h.cs);v.hitos.splice(k,1)}}
