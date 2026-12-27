@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {tramos,lineas,punto,cerca,enCiclovia,activar} from '../dist/cicloviaRuta.js'
 import {casar,celda,celdasDe,crearRed} from './ciclovia/red.mjs'
-import {agregados} from './ciclovia/guias.mjs'
+import {agregados,vigente,vigentes} from './ciclovia/guias.mjs'
 import {readFileSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 const {hypot,abs,cos,sin,min,max,round}=Math
@@ -19,11 +19,12 @@ for(const l of lineas){
  assert.ok(l.anchos.every(a=>a>1.3)&&l.ancho>1.5,l.id)
 }
 
-// Longitud contra lo oficial, por tramo y en total: 141,6 km.
+// Longitud contra lo oficial, por tramo y en total: 141,6 km publicados, menos la Séptima de la 92 a la 116 y la 116 de
+// la 7 a la 9 (suspendidas por obras desde junio de 2026), más el desvío por la 92 y la Séptima del centro.
 const xz=([lon,lat])=>{const n=(lat-4.6771797)*110585,e=(lon+74.0526848)*110954;return [-.4579*n+.889*e,-.889*n-.4579*e]}
 const largo=l=>l.slice(1).reduce((s,p,k)=>s+hypot(p[0]-l[k][0],p[1]-l[k][1]),0)
 let total=0,juego=0
-tramos.forEach((t,k)=>{const o=oficial[k].geometry.coordinates.reduce((s,l)=>s+largo(l.map(xz)),0)+Object.entries(agregados).reduce((s,[c,l])=>s+(c.startsWith(t.id)?largo(l):0),0),j=t.lineas.reduce((s,l)=>s+l.largo,0);total+=o;juego+=j;assert.ok(abs(j-o)<o*.015+60,`${t.id}: ${round(j)} m contra ${round(o)}`)})
+tramos.forEach((t,k)=>{const o=oficial[k].geometry.coordinates.reduce((s,l,i)=>{const v=vigentes[t.id+'.'+i],p=l.map(xz);return s+largo(v?vigente(p,v):p)},0)+Object.entries(agregados).reduce((s,[c,l])=>s+(c.startsWith(t.id)?largo(l):0),0),j=t.lineas.reduce((s,l)=>s+l.largo,0);total+=o;juego+=j;assert.ok(abs(j-o)<o*.015+60,`${t.id}: ${round(j)} m contra ${round(o)}`)})
 assert.ok(abs(juego/total-1)<.005)
 
 // La línea, y su ancho útil a cada lado, sobre las calzadas de dist/ciudad.
