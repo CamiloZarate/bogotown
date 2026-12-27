@@ -156,7 +156,10 @@ function enderezar(x,z,wa,n,h){
 }
 const anchoEn=(v,s)=>{const u=topa(s/v.H,0,v.N-1.000001),i=u|0;return v.W[i]+(u-i)*(v.W[i+1]-v.W[i])}
 const anchoDe=(v,s,e)=>{const w=e>0?v.WD:v.WI,u=topa(s/v.H,0,v.N-1.000001),i=u|0;return w[i]+(u-i)*(w[i+1]-w[i])}
-const nivelEn=(v,s)=>v.niv[topa(round(s/v.H),0,v.N-1)]
+const nivelEn=(v,s)=>{const u=topa(s/v.H,0,v.N-1.000001),i=u|0;return v.niv[i]+(u-i)*(v.niv[i+1]-v.niv[i])}
+// Dos vías se unen sólo si quedan a la misma altura (MISMO_PISO, en metros); si no, una pasa por encima: ni se empalman, ni se turnan, ni
+// la gente de una ve a la de la otra (OTRO_PISO).
+const MISMO_PISO=.5,OTRO_PISO=1.2
 const aOtroNivel=(v,s)=>{for(let k=0;k<v.pasa.length;k+=2)if(s>v.pasa[k]&&s<v.pasa[k+1])return true;return false}
 const O=new Float64Array(8) // salidas de lugar() y proyectar(): x,z,tx,tz | s,d,dist
 function lugar(l,s,d){
@@ -178,18 +181,19 @@ function proyectar(l,x,z,s0=-1){
 // Dónde se juntan las líneas: puntas, empalmes, tes y cruces. Cada nudo guarda sus brazos (por dónde se puede salir).
 function nudos(vias){
  for(const v of vias){v.lo0=0;v.hi0=v.L}
- const J=[],cerca=(x,z,v,w)=>{for(const n of J)if(hypot(n.x-x,n.z-z)<26&&n.brazos.some(b=>b.v===v||b.v===w))return n;const n={x,z,brazos:[],fases:1,des:0,c:null,parte:[0]};J.push(n);return n}
+ const J=[],ajusta=(v,s)=>s<9?0:s>v.L-9?v.L:s,junto2=(n,y)=>n.brazos.every(b=>abs(nivelEn(b.v,b.s)-y)<=MISMO_PISO)
+ const cerca=(x,z,v,w,y,y2=y)=>{for(const n of J)if(hypot(n.x-x,n.z-z)<26&&n.brazos.some(b=>b.v===v||b.v===w)&&junto2(n,y)&&junto2(n,y2))return n;const n={x,z,brazos:[],fases:1,des:0,c:null,parte:[0]};J.push(n);return n}
  const pone=(n,v,s)=>{
   for(const b of n.brazos)if(b.v===v&&abs(b.s-s)<30)return
-  const ini=s<9,fin=s>v.L-9;if(ini)s=0;if(fin)s=v.L;lugar(v,s,0)
+  s=ajusta(v,s);const ini=s===0,fin=s===v.L;lugar(v,s,0)
   const a=atan2(O[2],-O[3])
   if(!fin)n.brazos.push({v,s,dir:1,a,fase:0});if(!ini)n.brazos.push({v,s,dir:-1,a:angulo(a+PI),fase:0})
  }
  for(let i=0;i<vias.length;i++)for(let e=0;e<2;e++){
-  const v=vias[i],s=e?v.L:0,k=e?v.N-1:0,x=v.x[k],z=v.z[k];let mejor=null,ms=0,md=24 // sólo se empalman calzadas que casi se tocan: nadie cruza por el andén de una a otra
-  for(const w of vias)if(w!==v&&x>w.x0-24&&x<w.x1+24&&z>w.z0-24&&z<w.z1+24){const junto=anchoEn(v,s)+3;proyectar(w,x,z);if(O[6]<min(md,junto+anchoEn(w,O[4]))){md=O[6];mejor=w;ms=O[4]}
-   for(const t of [0,w.N-1])if(hypot(w.x[t]-x,w.z[t]-z)<min(14,junto+w.W[t])&&md>1){md=min(md,1);mejor=w;ms=t*w.H}}
-  const n=cerca(x,z,v,mejor);pone(n,v,s);if(mejor)pone(n,mejor,ms)
+  const v=vias[i],s=e?v.L:0,k=e?v.N-1:0,x=v.x[k],z=v.z[k];const y=nivelEn(v,s),aPiso=(w,t)=>abs(nivelEn(w,ajusta(w,t))-y)<=MISMO_PISO;let mejor=null,ms=0,md=24 // sólo se empalman calzadas que casi se tocan: nadie cruza por el andén de una a otra
+  for(const w of vias)if(w!==v&&x>w.x0-24&&x<w.x1+24&&z>w.z0-24&&z<w.z1+24){const junto=anchoEn(v,s)+3;proyectar(w,x,z);if(O[6]<min(md,junto+anchoEn(w,O[4]))&&aPiso(w,O[4])){md=O[6];mejor=w;ms=O[4]}
+   for(const t of [0,w.N-1])if(hypot(w.x[t]-x,w.z[t]-z)<min(14,junto+w.W[t])&&md>1&&aPiso(w,t*w.H)){md=min(md,1);mejor=w;ms=t*w.H}}
+  const n=cerca(x,z,v,mejor,y,mejor?nivelEn(mejor,ajusta(mejor,ms)):y);pone(n,v,s);if(mejor)pone(n,mejor,ms)
  }
  for(let i=0;i<vias.length;i++)for(let j=i+1;j<vias.length;j++){
   const v=vias[i],w=vias[j];if(v.x0>w.x1||v.x1<w.x0||v.z0>w.z1||v.z1<w.z0)continue
@@ -199,8 +203,8 @@ function nudos(vias){
     const dx=w.x[b2]-cx,dz=w.z[b2]-cz,q=bx*dz-bz*dx,b0=b;b+=4
     if(abs(q)<1e-9)continue
     const t=((cx-ax)*dz-(cz-az)*dx)/q,r=((cx-ax)*bz-(cz-az)*bx)/q
-    if(t>=0&&t<1&&r>=0&&r<1&&abs(q)/(hypot(bx,bz)*hypot(dx,dz))>.3){const sv=(a+t*(a2-a))*v.H,sw=(b0+r*(b2-b0))*w.H;if(aOtroNivel(v,sv)||aOtroNivel(w,sw)||abs(nivelEn(v,sv)-nivelEn(w,sw))>1.5)continue
-     const n=cerca(ax+t*bx,az+t*bz,v,w);pone(n,v,sv);pone(n,w,sw)}
+    if(t>=0&&t<1&&r>=0&&r<1&&abs(q)/(hypot(bx,bz)*hypot(dx,dz))>.3){const sv=(a+t*(a2-a))*v.H,sw=(b0+r*(b2-b0))*w.H;if(aOtroNivel(v,sv)||aOtroNivel(w,sw)||abs(nivelEn(v,ajusta(v,sv))-nivelEn(w,ajusta(w,sw)))>MISMO_PISO)continue
+     const n=cerca(ax+t*bx,az+t*bz,v,w,nivelEn(v,ajusta(v,sv)),nivelEn(w,ajusta(w,sw)));pone(n,v,sv);pone(n,w,sw)}
    }
    a+=4
   }
@@ -371,7 +375,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     const falta=sen>0?h.a-sx:sx-h.b;if(golpe&&falta>0)v1=min(v1,sqrt(1.6*max(0,falta-1.5)))
    }
    lugar(v,sx,sen*ux);const f=FORMA[x[0]]
-   for(const q of A)if(q.vivo){const a=q.x-O[0],b=q.z-O[1],rq=a*a+b*b;if(rq<900){const ad=(a*O[2]+b*O[3])*sen,la=(-a*O[3]+b*O[2])*sen,j=q._e*(q._v===v?1:0)
+   const piso=nivelEn(v,sx);for(const q of A)if(q.vivo&&(q._v===v||abs(q.desnivel-piso)<OTRO_PISO)){const a=q.x-O[0],b=q.z-O[1],rq=a*a+b*b;if(rq<900){const ad=(a*O[2]+b*O[3])*sen,la=(-a*O[3]+b*O[2])*sen,j=q._e*(q._v===v?1:0)
      if(rq<6||abs(la)<f[1]+q._r+.25&&(ad>0?ad<f[0]+q._hl+1+max(0,(golpe?min(cr,v1):cr)-q.v*(q._v===v&&q._e===sen?1:0))*(golpe?1.3:2.2)+cr*(golpe?.25:.4):-ad<f[0]+q._hl+1+max(0,q.v-cr)*2.2+q.v*.4))return 0}}
    if(jug.hay&&hypot(O[0]-jug.x,O[1]-jug.z)<(jug.peligro>0?62:10))return 0
    if(solidos)for(const o of solidos)if(hypot((o.X===undefined?o.x:(o.x+o.X)/2)-O[0],(o.X===undefined?o.z:(o.z+o.Z)/2)-O[1])<(o.r??.4)+1.6+(o.X===undefined?0:hypot(o.X-o.x,o.Z-o.z)/2))return 0
@@ -390,7 +394,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   }
   return hechos
  }
- const publicar=q=>{q.desnivel=nivelEn(q._v,q._s);q.linea=q._v.id;q.s=q._v.s0+q._s;q.d=q._e*q._u}
+ const publicar=q=>{if(q._g===2){const f=q._q/q._gl,y=nivelEn(q._v,q._s);q.desnivel=y+(nivelEn(q._ge,q._gS)-y)*f}else q.desnivel=nivelEn(q._v,q._s);q.linea=q._v.id;q.s=q._v.s0+q._s;q.d=q._e*q._u}
  // La subida al Parque Nacional se sube a paso de hombre y se baja suelto; a pie, la regla de Tobler.
  function pesoPend(q,g){
   if(abs(g)<.006)return 1
@@ -421,7 +425,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   let n=0,nj=0;const J=q._j,va=q._v,recta=q._g===2,pn=q._pn,px=pn?doblez(q,pn,max(.6,q._u)):NaN,x=q.x,z=q.z,e=q._e,s=q._s,u=q._u,lej=6+q.v*3.6,caja=max(13,lej)+1
   for(let j=0;j<F.n;j++){
    const dx=PX[j]-x,dz=PZ[j]-z;if(dx>caja||dx<-caja||dz>caja||dz<-caja)continue
-   const o=A[j];if(!o.vivo||o===q||o._v!==va&&abs(o.desnivel-q.desnivel)>2.5)continue
+   const o=A[j];if(!o.vivo||o===q||o._v!==va&&abs(o.desnivel-q.desnivel)>OTRO_PISO)continue
    if(dx<4&&dx>-4&&dz<4&&dz>-4){if(nj<16)J[nj++]=j}
    let ad,la,ve,vl,me;const po=px===px?doblez(o,pn,max(.6,q._u)):NaN
    if(po===po){ad=po-px;const c=o._g===2||recta?.24:0;la=o._u-q._u;if(c>0&&(o._f<3||q._f<3))la-=sign(la)*min(abs(la),c);ve=o.v;vl=0;me=la}
@@ -509,7 +513,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  function despejado(q,n,izq,giro){
   const vm=max(1.1,min(q._gv,2.6)),antes=hypot(q.x0-q.x,q.z0-q.z)/vm
   for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o.lider===q.lider)continue
-   const dx=o.x-q.x,dz=o.z-q.z;if(dx>34||dx<-34||dz>34||dz<-34)continue
+   const dx=o.x-q.x,dz=o.z-q.z;if(dx>34||dx<-34||dz>34||dz<-34||abs(o.desnivel-q.desnivel)>OTRO_PISO)continue
    const mismo=o._v===q._v&&o._e===q._e&&o._g!==2
    // Ni atravesarse a quien va al lado por el mismo sentido y sigue derecho.
    if(mismo&&o._pa!==2&&(giro<0?o._u<q._u:o._u>q._u)){const ad=(o._s-q._s)*q._e,ju=o._hl+q._hl;if(ad<ju+1&&ad>-ju-.4-max(0,o.v-.3)*1.6)return false}
@@ -551,7 +555,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  }
  // El que sigue derecho por una unión espera en la raya si alguien que ya entró girando le va a cruzar por delante.
  function viaLibre(q,tx,tz,largo,h){
-  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||(o.x-q.x)**2+(o.z-q.z)**2>1200)continue
+  for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||(o.x-q.x)**2+(o.z-q.z)**2>1200||abs(o.desnivel-q.desnivel)>OTRO_PISO)continue
    if(o._g===0){
     // Los del otro ramal que venían del turno anterior terminan de pasar primero.
     if(o._v===q._v||!h.n.brazos.some(b=>b.v===o._v))continue
