@@ -8,7 +8,6 @@ const deFabrica=globalThis.fetch
 import {esTelefono,telefono} from '../dist/telefono.js'
 import {turnos,repartirDescargas,insistir} from '../dist/turnos.js'
 import {actualizar,otraVez} from '../dist/graficos.js'
-import {VERSION} from '../dist/version.js'
 import {empacar,soltarMalla} from '../dist/soltar.js'
 const leer=f=>readFileSync(new URL('../dist/'+f,import.meta.url),'utf8'),W='Mozilla/5.0 '
 for(const [ua,dedos,si] of [
@@ -123,11 +122,14 @@ for(const f of ['edificiosFoto.js','iluminacion.js'])assert.ok(!/fetch\([^)]*Abo
  assert.deepEqual([otraVez(g,1e6),otraVez(g,1e6+1e5),otraVez(g,1e6+2e5),otraVez(g,1e6+3e5),otraVez(g,1e6+3e6)],[true,true,false,false,true])
  m.clear();assert.deepEqual([otraVez(g,1e6,1),otraVez(g,1e6+1e5,1)],[true,false])
  assert.equal(otraVez({getItem(){throw 1},setItem(){throw 1}},1),false)
- // Página de una versión anterior con módulos nuevos: se recarga una vez por versión, y nunca si no hay dónde anotarlo.
- m.clear();let n=0;const pedir=(v,d=()=>g)=>actualizar(v,d,()=>n++)
- assert.deepEqual([pedir(VERSION),pedir(undefined),pedir('V8.0.1'),pedir('V8.0.1')],[false,false,true,false]);assert.equal(n,1)
- m.set('bogotown.version','V8.0.2');assert.equal(pedir('V8.0.1'),true)
- m.clear();assert.equal(pedir('V8.0.1',()=>{throw 1}),false);assert.equal(pedir('V8.0.1',()=>({getItem:()=>null,setItem(){throw 1}})),false);assert.equal(n,2)
+ // Página de una versión anterior: se le pregunta al servidor y se recarga una vez por versión. Nunca sin red ni sin dónde anotarlo.
+ m.clear();let n=0;const da=(v,ok=true)=>()=>Promise.resolve({ok,text:async()=>`export const VERSION='${v}'`}),pide=(v,r,d=()=>g)=>actualizar(v,r,d,()=>n++)
+ assert.equal(await pide('V8.0.2',da('V8.0.2')),false);assert.equal(await pide(undefined,da('V8.0.2')),false)
+ assert.equal(await pide('V8.0.2',da('V8.0.3',false)),false);assert.equal(await pide('V8.0.2',()=>Promise.reject(Error('sin red'))),false)
+ assert.equal(await pide('V8.0.2',da('<!doctype html>')),false)
+ for(const d of [()=>{throw 1},()=>({getItem:()=>null,setItem(){throw 1}})])assert.equal(await pide('V8.0.2',da('V8.0.3'),d),false)
+ assert.equal(n,0);assert.deepEqual([await pide('V8.0.2',da('V8.0.3')),await pide('V8.0.2',da('V8.0.3'))],[true,false]);assert.equal(n,1)
+ assert.match(leer('graficos.js'),/fetch\('\.\/version\.js',\{cache:'no-store'/)
 }
 // Lo indispensable se vuelve a pedir si se corta la red, y sólo entonces.
 {

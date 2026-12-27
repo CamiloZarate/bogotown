@@ -3,7 +3,6 @@
 // veces como mucho, para no quedar dando vueltas. En computador, una vez, y sólo mientras carga: jugando, Three recupera el
 // contexto solo.
 import {telefono} from './telefono.js'
-import {VERSION} from './version.js'
 const CLAVE='bogotown.graficos',VECES=2,VENTANA=1800000,JUGADO=180000
 export {telefono as movil}
 // Cuántas recargas van desde la última vez que se pudo jugar tres minutos. Devuelve si se puede otra, y la anota. Con una
@@ -33,21 +32,25 @@ export function volver(avisar,espera=1500,veces=telefono?VECES:1){
  // Darle tiempo al sistema de recoger lo que soltó.
  setTimeout(()=>location.reload(),espera)
 }
-// Una pestaña guardada puede abrir la página de una versión anterior y recibir ya los módulos de ésta. No encajan, y la carga
-// fallaba a los varios segundos. Se nota aquí, antes de bajar lo pesado: se pide la página de nuevo, una vez por versión.
-export function actualizar(pagina=globalThis.document?.documentElement?.dataset.version,donde=()=>sessionStorage,recargar=()=>location.reload()){
- if(!pagina||pagina===VERSION)return false
- // Sin dónde anotar no se recarga: podría no parar nunca. Hay navegadores en que sólo nombrarlo ya falla.
+// Una pestaña guardada abre la página de una versión anterior con casi todos sus módulos, también guardados, y los que faltan
+// llegan ya de la nueva. No encajan, y la carga fallaba a los varios segundos. Comparar con otro módulo no sirve: también
+// puede salir de lo guardado. Por eso se le pregunta al servidor, sin esperar la respuesta para seguir cargando. Si es otra,
+// se pide la página de nuevo, una vez por versión y nunca con el juego ya abierto.
+export async function actualizar(pagina=globalThis.document?.documentElement?.dataset.version,pedir=()=>fetch('./version.js',{cache:'no-store',priority:'high'}),donde=()=>sessionStorage,recargar=()=>location.reload()){
+ // Sin red, sin respuesta o sin dónde anotar no se recarga: podría no parar nunca.
  try{
+  const r=await pedir(),actual=r.ok&&/'(V[\d.]+)'/.exec(await r.text())?.[1]
+  if(!pagina||!actual||pagina===actual||dentro||volviendo)return false
   const guardar=donde()
-  if(guardar.getItem('bogotown.version')===VERSION)return false
-  guardar.setItem('bogotown.version',VERSION)
+  if(guardar.getItem('bogotown.version')===actual)return false
+  guardar.setItem('bogotown.version',actual)
  }catch{return false}
+ saliendo=true
  recargar()
  return true
 }
 export async function abrirGraficos(lienzo,opciones,avisar){
- if(actualizar())return new Promise(()=>{})
+ void actualizar()
  const gl=lienzo.getContext('webgl2',opciones)
  if(!gl)return gl
  if(gl.isContextLost()){
