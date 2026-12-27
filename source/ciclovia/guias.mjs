@@ -11,7 +11,7 @@ export const guias={
 }
 // Trechos fuera de la calle: [desde, hasta, semiancho] conserva el trazo oficial (paso de la Boyacá) y sin semiancho va
 // por la ciclorruta (Alameda El Porvenir, entre la Avenida Tintal y la Calle 49 sur).
-export const libres={'TRM08.2':[[141,1684,3.7],[1684,null,2.1]],'TRM16.0':[[0,56,3],[3670,4752],[4830,7290]]}
+export const libres={'TRM03.1':[[[152,2226.9],null,1.8]],'TRM08.2':[[141,1684,3.7],[1684,null,2.1]],'TRM16.0':[[0,56,3],[3670,4752],[4830,7290]]}
 // Trazos cortos que son sólo el empalme de otro.
 export const uniones=[['TRM04.1','TRM04.2']]
 // Muñones de cruce que ya cubre otra línea.
@@ -37,3 +37,8 @@ export const desvios={'TRM04.3':[[2800,3230,[[-1818,-7972],[-1835.4,-7965.4],[-1
 // Séptima del centro. El trazo publicado la omite, pero la descripción oficial del tramo («Kr 7 entre Cl 10 y Cl 72, Cl 10
 // entre Kr 7 y Kr 6») y los avisos de 2026 la incluyen. En el juego es peatonal: va entre la ciclorruta y el andén.
 export const agregados={'TRM08.2':[[1641,7352],[1656,7437],[1664,7471],[1668.5,7489],[1670.5,7497],[1715.4,7692.3],[1720.4,7712.3],[1754.4,7896.4],[1762.5,7948.4],[1772.5,8006.4],[1776.5,8035.6],[1784.5,8124.6],[1793.5,8185.6],[1794.5,8204.8],[1804.5,8347.9],[1799.5,8463.3],[1789.5,8522.5],[1784.5,8570.3],[1774.5,8717.2],[1772.5,8743.3],[1758.5,8898.3],[1750.5,8926],[1748,8973],[1748,9004],[1752,9017],[1761,9024.5],[1780,9025.7],[1868,9032.8]]}
+// La Carrera 15 termina a nivel sobre la Calle 72, que ahí va por un deprimido. Para unir las dos ciclovías la línea
+// sigue por la calzada lateral hasta donde la 72 sale a la superficie. En los últimos metros la zanja angosta la lateral
+// y la gente pasa sobre el borde del andén: por eso va aparte (`libres`) y levantada (`alzas`: desde, hasta, metros).
+export const prolongaciones={'TRM03.1':[[33.2,2212.3],[128,2224.1],[152,2226.9],[160,2226.9],[167,2227],[173,2227.5],[179,2228],[184,2228.7],[189,2230.5],[196,2233.4],[206,2236.7]]}
+export const alzas={'TRM03.1':[[167,2227],[187,2229.8],.1]}

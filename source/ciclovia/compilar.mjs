@@ -8,7 +8,7 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import {casar,celdasDe,crearRed,enLinea,medir} from './red.mjs'
-import {agregados,corridas,cortes,desvios,guias,libres,recortes,saltos,uniones} from './guias.mjs'
+import {agregados,alzas,corridas,cortes,desvios,guias,libres,prolongaciones,recortes,saltos,uniones} from './guias.mjs'
 import {centroSemaforo,haySemaforo} from '../../dist/semaforosDatos.js'
 
 globalThis.fetch=async p=>new Response(await readFile(new URL('../../dist/'+String(p).split('?')[0],import.meta.url)))
@@ -21,6 +21,7 @@ const xz=([lon,lat])=>{const n=(lat-4.6771797)*110585,e=(lon+74.0526848)*110954;
 const datos=JSON.parse(readFileSync(new URL('ruta.geojson',import.meta.url)))
 const oficiales=datos.features.map(({properties:p,geometry:g})=>({id:p.identificador_del_tramo,nombre:p.Nombre_Tramo,via:p['Dirección'],horario:p.Horario.match(/\d+:\d+/g).map(h=>{const [a,b]=h.split(':');return +a+b/60}),lineas:(g.type==='MultiLineString'?g.coordinates:[g.coordinates]).map(l=>l.map(xz))}))
 for(const [clave,l] of Object.entries(agregados)){const [id,i]=clave.split('.');oficiales.find(t=>t.id===id).lineas[+i]=l}
+for(const [clave,l] of Object.entries(prolongaciones)){const [id,i]=clave.split('.'),L=oficiales.find(t=>t.id===id).lineas;L[+i]=[...L[+i],...l]}
 const red=crearRed(celdasDe(oficiales.flatMap(t=>t.lineas)))
 await cargarRelieve()
 
@@ -107,7 +108,7 @@ function correr(P,lista){
  }
  return P
 }
-async function levantar(P){
+async function levantar(P,alza){
  const sl=medir(P),L=sl.at(-1),S=[]
  let h=0
  const pasos=[...new Set([...sl.map(s=>round(s*100)/100),...Array.from({length:ceil(L)},(_,k)=>k)])].sort((a,b)=>a-b)
@@ -120,6 +121,10 @@ async function levantar(P){
   h=hondo<-.02?hondo:alto>.02?alto:0
   if(![x,z,h].every(Number.isFinite))throw Error('Punto roto a los '+s+' m: '+[x,z,h,P[i-1],P[i]])
   S.push([x,z,min(P[i-1][2]??3.6,P[i][2]??3.6),h])
+ }
+ if(alza){
+  const [a,b,m]=alza,s=medir(S),cual=([x,z])=>s[S.reduce((k,p,i)=>hypot(p[0]-x,p[1]-z)<hypot(S[k][0]-x,S[k][1]-z)?i:k,0)],[d,e]=[cual(a),cual(b)]
+  S.forEach((p,k)=>{p[3]+=m*max(0,min(1,(s[k]-d)/1.5+1,(e-s[k])/1.5+1))})
  }
  apartarTM(S)
  const guarda=new Uint8Array(S.length);guarda[0]=guarda[S.length-1]=1
@@ -139,6 +144,8 @@ async function levantar(P){
 const trazado=new Map()
 const marcar=P=>{for(let k=1;k<P.length;k++){const [x,z]=P[k-1],[X,Z]=P[k],l=hypot(X-x,Z-z),n=ceil(l/4)||1;for(let q=0;q<=n;q++){const a=x+(X-x)*q/n,b=z+(Z-z)*q/n,c=round(a/8)+'_'+round(b/8);if(!trazado.has(c))trazado.set(c,[]);trazado.get(c).push([a,b])}}}
 const cerrada=(x,z)=>{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)if(trazado.get((round(x/8)+i)+'_'+(round(z/8)+j))?.some(([a,b])=>hypot(a-x,b-z)<3.2))return true;return false}
+const prolongadas=()=>salida.flatMap(t=>t.lineas.filter(l=>prolongaciones[l.clave]).map(l=>l.P))
+const ajena=(P,x,z)=>prolongadas().some(Q=>Q!==P&&Q.some((q,k)=>{if(!k)return false;const [a,b,w]=Q[k-1],u=q[0]-a,v=q[1]-b,t=max(0,min(1,((x-a)*u+(z-b)*v)/(u*u+v*v||1)));return hypot(x-a-u*t,z-b-v*t)<min(w,q[2])}))
 function cruces(P){
  const sl=medir(P),H=[],pasa=[]
  for(let k=1;k<P.length;k++){
@@ -156,6 +163,8 @@ function cruces(P){
    const f=U*-v/l+V*u/l>0?1:-1,D=f>0?e.L-r:r,I=f>0?r:e.L-r,sale=(D>w+1.5?1:0)|(I>w+1.5?2:0)
    const prueba=[r+14,r-14].map(q=>[A.x+U*q,A.z+V*q]).filter((_,k)=>k?r-14>-2:r+14<e.L+2)
    if(prueba.length&&prueba.every(([a,b])=>cerrada(a,b)))continue
+   // Bocacalle que da primero a la prolongación pegada a ésta: la valla va en aquélla.
+   const f2=sale===1?1:-1;if((sale===1||sale===2)&&[.6,1.6,2.6].some(d=>ajena(P,ix-v/l*f2*(w+d-1.6),iz+u/l*f2*(w+d-1.6))))continue
    H.push({s,x:ix,z:iz,m:e.w/seno,n:e.n,c:e.c,sale,aparte:abs(nivel-otro)>2.2})
   }
  }
@@ -189,7 +198,7 @@ for(const t of oficiales){
   for(const [de,a] of uniones)if(de===clave)l=null;else if(a===clave){const [T,I]=de.split('.');const extra=oficiales.find(o=>o.id===T).lineas[+I];l=[...extra,...l.slice(1)]}
   if(!l)continue
   for(const [a,b,puntos] of desvios[clave]||[]){const s=medir(l);l=[...l.filter((_,k)=>s[k]<a),enLinea(l,s,a).slice(0,2),...puntos,enLinea(l,s,b).slice(0,2),...l.filter((_,k)=>s[k]>b)]}
-  const sl=medir(l),L=sl.at(-1),G=guias[clave]||[],F=(libres[clave]||[]).map(([a,b,w])=>[a,b??L,w])
+  const sl=medir(l),L=sl.at(-1),G=guias[clave]||[],F=(libres[clave]||[]).map(([a,b,w])=>[Array.isArray(a)?sl[l.findIndex(p=>p[0]===a[0]&&p[1]===a[1])]:a,b??L,w])
   const extra=(c,co,s)=>{let m=0;for(const [a,b,lado,nombre] of G)if(s>=a&&s<=(b??L)){if(c.e.s&&lado&&co*lado<.3)m+=60;if(nombre&&!nombre.test(c.e.n))m+=40}return m}
   // Alternar trozos casados y trozos libres.
   let P=[],desde=0
@@ -198,6 +207,8 @@ for(const t of oficiales){
   for(const [a,b,w] of F){calle(desde,a);P.push(...w?trozo(a,b).map(([x,z])=>[x,z,w]):casar(red,trozo(a,b),{ciclo:true}));desde=b}
   calle(desde,L)
   P=sinRetrocesos(P)
+  // En la esquina de una prolongación sobran los puntos de muestreo: sin ellos se puede redondear.
+  if(prolongaciones[clave]){const [x,z]=prolongaciones[clave][0],k=P.reduce((m,p,i)=>hypot(p[0]-x,p[1]-z)<hypot(P[m][0]-x,P[m][1]-z)?i:m,0);P[k][2]=P[max(0,k-4)][2];P=P.filter((p,i)=>i===k||hypot(p[0]-x,p[1]-z)>12)}
   P=correr(sinPicos(esquinas(P)),corridas[clave]||[])
   // Cortes: donde no se puede seguir a ras (estación del metro, calzadas de TransMilenio) quedan dos líneas.
   let resto=P
@@ -207,7 +218,7 @@ for(const t of oficiales){
    trozos.push(resto.slice(0,min(i,j)+1));resto=resto.slice(max(i,j))
   }
   trozos.push(resto)
-  for(const T of trozos){const Q=await levantar(T);marcar(Q);lineas.push({id:t.id+'abcdef'[k++],P:Q,clave,oficial:trozos.length>1?L*medir(T).at(-1)/medir(P).at(-1):L,juego:medir(T).at(-1)})}
+  for(const T of trozos){const Q=await levantar(T,alzas[clave]);marcar(Q);lineas.push({id:t.id+'abcdef'[k++],P:Q,clave,oficial:trozos.length>1?L*medir(T).at(-1)/medir(P).at(-1):L,juego:medir(T).at(-1)})}
  }
  salida.push({...t,lineas})
 }
