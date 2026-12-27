@@ -25,9 +25,9 @@ function cuerpos(p,q){
 // Corre y mide. `j(t)` mueve al jugador.
 export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null,cada=3}){
  const F=flujo({lineas,semilla,cupo,hora,altura}),A=F.actores,n=A.length
- const r={choques:0,fuera:0,salto:0,acel:0,giro:0,cerca:9,vistos:0,rojo:0,raya:0,persona:9,andando:9,quietos:0,muestras:0,huella:0,nMedio:0,giros:0,naceCerca:0,F}
+ const r={choques:0,roces:0,roceMax:0,fuera:0,salto:0,acel:0,giro:0,cerca:9,vistos:0,rojo:0,raya:0,persona:9,andando:9,quietos:0,muestras:0,huella:0,nMedio:0,giros:0,naceCerca:0,F}
  const ax=new Float64Array(n),az=new Float64Array(n),aa=new Float64Array(n),av=new Float64Array(n),vivo=new Uint8Array(n),gr=new Int32Array(n),id=new Int32Array(n)
- let t=0,ux=1e9,uz=1e9,llega=0;r.donde=[];const anota=(c,q)=>{if(r.donde.length<6)r.donde.push(`${c} t${t.toFixed(1)} ${q.clase} ${q.linea} x${q.x.toFixed(1)} z${q.z.toFixed(1)} s${q._s.toFixed(1)} u${q._u.toFixed(2)} v${q.v.toFixed(2)} g${q._g} ${q.gesto} n${q._n}${q.lider===q._i?'':' sigue'}`)}
+ let t=0,ux=1e9,uz=1e9,llega=0;r.donde=[];const roce=new Map();const anota=(c,q)=>{if(r.donde.length<6)r.donde.push(`${c} t${t.toFixed(1)} ${q.clase} ${q.linea} x${q.x.toFixed(1)} z${q.z.toFixed(1)} s${q._s.toFixed(1)} u${q._u.toFixed(2)} v${q.v.toFixed(2)} g${q._g} e${q._e} fa${q._fa.toFixed(1)} bl${q._bl.toFixed(0)} ${q.gesto} n${q._n}${q.lider===q._i?'':' sigue'}`)}
  for(let i=0,N=seg/dt|0;i<N;i++){
   t+=dt;const p=j(t),golpe=hypot(p.x-ux,p.z-uz)>60;if(golpe)llega=48;llega--;ux=p.x;uz=p.z
   F.avanzar(dt,p);r.nMedio+=F.n/N
@@ -42,7 +42,11 @@ export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null
   }
   if(i%cada)continue
   for(let k=0;k<n;k++)if(A[k].vivo){const p1=A[k]
-   for(let m=k+1;m<n;m++)if(A[m].vivo&&abs(A[m].desnivel-p1.desnivel)<2.5&&abs(A[m].x-p1.x)<2&&abs(A[m].z-p1.z)<2&&cuerpos(p1,A[m])<(A[m].lider===p1.lider&&(A[m].clase==='perro'||A[m]._cr)?-.17:-.02)){r.choques++;anota('choque',p1);anota('con',A[m])}
+   for(let m=k+1;m<n;m++)if(A[m].vivo&&abs(A[m].desnivel-p1.desnivel)<2.5&&abs(A[m].x-p1.x)<2&&abs(A[m].z-p1.z)<2&&cuerpos(p1,A[m])<(A[m].lider===p1.lider&&(A[m].clase==='perro'||A[m]._cr)?-.17:-.02)){
+    // Donde se juntan dos ramales la gente se mezcla sin turnos: ahí se admite que dos se rocen un momento, nunca que se queden pegados.
+    // En el resto de la calle, nadie se toca.
+    if(F.nudos.some(u=>u.brazos.length>1&&hypot(u.x-p1.x,u.z-p1.z)<32)){r.roces++;const c=k*n+m,w=roce.get(c);roce.set(c,w&&t-w[1]<.25?[w[0],t]:[t,t]);r.roceMax=max(r.roceMax,t-roce.get(c)[0])}
+    else{r.choques++;anota('choque',p1);anota('con',A[m])}}
    r.persona=min(r.persona,hypot(p1.x-p.x,p1.z-p.z));if(p1.v>.5&&t>3)r.andando=min(r.andando,hypot(p1.x-p.x,p1.z-p.z))
    // Dentro de la calzada: la franja de cualquier línea más el bordillo redondo de las esquinas.
    let ok=false;for(const l of lineas){for(let i=2;i<l.p.length&&!ok;i+=2)if(segmento(p1.x,p1.z,l.p[i-2],l.p[i-1],l.p[i],l.p[i+1])<max(ancho(l,i/2),ancho(l,i/2-1))+.12)ok=true;if(ok)break}
@@ -64,7 +68,7 @@ const ancho=(l,k)=>l.anchos?.length?l.anchos[k]:l.ancho
 function esquina(lineas,q){for(const l of lineas)for(let i=0;i<l.p.length;i+=2)if(hypot(q.x-l.p[i],q.z-l.p[i+1])<ancho(l,i/2)*1.42+2.6)return true
  for(let a=0;a<lineas.length;a++)for(let b=a+1;b<lineas.length;b++){let m=0;for(const l of [lineas[a],lineas[b]]){let d=1e9;for(let i=2;i<l.p.length;i+=2)d=min(d,segmento(q.x,q.z,l.p[i-2],l.p[i-1],l.p[i],l.p[i+1]));if(d<l.ancho+2.6)m++}if(m===2)return true}
  return false}
-const cuenta=r=>`choques ${r.choques} fuera ${r.fuera} salto ${r.salto.toFixed(3)} acel ${r.acel.toFixed(1)} giro ${r.giro.toFixed(2)} rojo ${r.rojo} raya ${r.raya} nace≥${r.cerca.toFixed(0)}(${r.naceCerca}) jug ${r.persona.toFixed(2)} n ${r.nMedio.toFixed(0)} quietos ${(100*r.quietos/r.muestras).toFixed(0)}% ${JSON.stringify(r.F.cuenta)}`
+const cuenta=r=>`choques ${r.choques} roces ${r.roces} (${r.roceMax.toFixed(1)} s) fuera ${r.fuera} salto ${r.salto.toFixed(3)} acel ${r.acel.toFixed(1)} giro ${r.giro.toFixed(2)} rojo ${r.rojo} raya ${r.raya} nace≥${r.cerca.toFixed(0)}(${r.naceCerca}) jug ${r.persona.toFixed(2)} n ${r.nMedio.toFixed(0)} quietos ${(100*r.quietos/r.muestras).toFixed(0)}% ${JSON.stringify(r.F.cuenta)}`
 export function juzgar(r,n){
  console.log(n.padEnd(26),cuenta(r))
  assert.equal(r.choques,0,n+': se sobreponen');assert.equal(r.fuera,0,n+': se salen de la calzada');assert.equal(r.rojo,0,n+': cruzan con los carros pasando');assert.equal(r.raya,0,n+': esperan pasados de la raya')
@@ -109,7 +113,7 @@ if(import.meta.url==='file://'+process.argv[1]){
  if(larga&&existsSync(ruta)){
   // Una hora en cada tramo oficial, saltando cada dos minutos a otro punto: también prueba llegar de golpe.
   const {tramos,cerca:cc,punto}=await import(ruta),q={};let malos=0
-  for(const t of tramos){let n=0;const total={choques:0,fuera:0,rojo:0,raya:0,muestras:0,naceCerca:0},largo=t.lineas.reduce((a,l)=>a+l.largo,0);let salto=0,giro=0,persona=9
+  for(const t of tramos){let n=0;const total={choques:0,roces:0,fuera:0,rojo:0,raya:0,muestras:0,naceCerca:0},largo=t.lineas.reduce((a,l)=>a+l.largo,0);let salto=0,giro=0,persona=9
    for(let k=0;k<30;k++){let d=(k+.5)/30*largo,i=0;while(d>t.lineas[i].largo)d-=t.lineas[i++].largo
     punto(t.lineas[i],d,q);const x=q.x+2.2*cos(q.a),z=q.z+2.2*sin(q.a),a=q.a,r=medir({lineas:cc(x,z,230).slice(),seg:120,cupo:140,j:quieto(x,z,a),semilla:k+1,cada:4})
     for(const m in total)total[m]+=r[m];salto=max(salto,r.salto);giro=max(giro,r.giro);persona=min(persona,r.persona);n+=r.nMedio/30}

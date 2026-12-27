@@ -97,7 +97,7 @@ export function regulados(l){
 // Donde se juntan dos ramales de ciclovía se turnan por corriente (no por carros).
 // Donde se juntan dos ramales sin carros nadie hace turnos: se baja la velocidad, se busca el hueco y se sigue. A quien no puede andar en
 // PACIENCIA segundos (o ESTORBO, lejos de una unión) se le ignoran los demás durante SUELTO metros: mejor un roce que una fila.
-const PACIENCIA=1.8,ESTORBO=9,SUELTO=8,MEZCLA=2.7,CABEN=34
+const PACIENCIA=1.8,ESTORBO=20,SUELTO=8,MEZCLA=2.7,CABEN=34
 
 const angulo=a=>{a%=TAU;return a>PI?a-TAU:a<-PI?a+TAU:a}
 const topa=(v,a,b)=>v<a?a:v>b?b:v
@@ -465,7 +465,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     if(j>=0&&(mio||q._fa>0))continue
     const en=abs(la-c)<ancho||abs(lm-c)<ancho
     // Al lado o llegando por detrás en el hueco que quiero: no se puede.
-    if(abs(c-u)>.12&&la>lo-NR[i]-.1&&la<hi+NR[i]+.1&&abs(la-u)>=ancho*.8||en&&abs(c-u)>.12){
+    if(abs(c-u)>.12&&la>lo-NR[i]-.1&&la<hi+NR[i]+.1&&abs(la-u)>=ancho*.8&&(c-u)*(la-u)>0||en&&abs(c-u)>.12){
      const atras=-ad-junta;if(abs(ad)<junta+.35)costo+=30
      else if(ad<0&&NV[i]>q.v&&atras<(NV[i]-q.v)*(harto?.9:2.4)+(harto?.3:.7))costo+=harto?5:22
     }
@@ -631,7 +631,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     if(quiere&&(q._u>.85||q.quieto>8)&&(abs(v.kap[round(q._s/v.H)])<.045||q.quieto>20)){
      q._ga=fin&&falta<1.6;if(q._ga&&!q.gesto&&q._can>1)q.gesto=q._i&1?'descansa':'toma'
      const b=v.vuelta;b.v=v;b.s=q._s;b.dir=-e;b.a=atan2(-tx,tz)
-     if(q._can>10&&(q._fa=SUELTO)||solo(q)&&hayCampo(q,va?.65:1)){curva(q,b);q._g=2;q._sP=q._s;q.gesto='';q._md=25;q._go=v;q._vu=null;q._sal=-1;q._can=0}else if(q._ga||va)q._can+=dt
+     if(q._can>45&&(q._fa=SUELTO)||solo(q)&&hayCampo(q,va?.8:q._can>12?.85:1)){curva(q,b);q._g=2;q._sP=q._s;q.gesto='';q._md=25;q._go=v;q._vu=null;q._sal=-1;q._can=0}else if(q._ga||va)q._can+=dt
     }
    }
   }
