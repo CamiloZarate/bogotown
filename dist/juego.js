@@ -17,10 +17,11 @@ import {anticipoTransito,transito,limpiarTransito,zonaExterior,rutaLigera,muestr
 import {repartirSubidas} from './subidas.js'
 import {telefono} from './telefono.js'
 import {insistir} from './turnos.js'
-import {prepararProgramas,anticiparInicio,anticiparVariantes,puertaProgramas} from './prepararProgramas.js'
+import {prepararProgramas,anticiparInicio,anticiparVariantes,puertaProgramas,filaGPU} from './prepararProgramas.js'
 import {reflejar} from './metal.js'
 import {interiorMapa,enMapa} from './cobertura.js'
 import {sectores} from './ciudad.js'
+import {preparar as prepararMuros} from './edificios.js'
 import {calles} from './calles.js'
 import {parqueados} from './parqueados.js'
 import {crearParqueaderos} from './parqueaderos.js'
@@ -44,7 +45,7 @@ import {iniciar,montarThree} from './chico.js'
 import {T,mats,Batch,scene,camera,renderer,setup,iniciarEncuadre,iniciarReflejos,adelantarRecortes,anticiparActores,texturasListas,draw,adjust,fijarResolucion,ahorrarPixeles,$,V,PI,mobile,clamp} from './render.js'
 import {build} from './barrio.js'
 import {arborizacion} from './arborizacion.js'
-import {circuitosCerrados,createCars,programasAutos,ubicarAuto,cars,traffic,moveTraffic,mostrarAutos,autosPorVer,enlazarManiobra,circuitoLigero} from './cars.js'
+import {circuitosCerrados,createCars,programasAutos,mallasAutos,ubicarAuto,cars,traffic,moveTraffic,mostrarAutos,autosPorVer,enlazarManiobra,circuitoLigero} from './cars.js'
 import {crearCiclovia} from './ciclovia.js'
 import {calidadInicial,limiteAhorro,quiereReconstruccion} from './escala.js'
 import {modeloPersona,realistas} from './modelosPersonas.js'
@@ -96,6 +97,16 @@ uso.etapa('abriendo la ciudad')
 const [data,roads,ids]=await Promise.all([...['barrio.json','vias.json','ciudad/nucleo.json'].map(f=>insistir(()=>fetch(f).then(r=>r.json()))),setup(),cargarRelieve()])
 $('#status').textContent=tr('Preparando la cuadra…');uso.etapa('armando la cuadra')
 await new Promise(r=>requestAnimationFrame(r))
+// Sin enlace en paralelo cada programa ocupa al proceso de la GPU de 30 a 300 ms. Armar el núcleo no le deja el hilo a nadie por
+// más de un segundo: pedir antes los materiales que lleva toda cuadra, para que se compilen en ese rato.
+const deUnoEnUno=telefono&&!renderer.extensions.has('KHR_parallel_shader_compile')
+if(deUnoEnUno)try{
+ prepararMuros()
+ const grupo=new T.Group(),geo=new T.BufferGeometry()
+ for(const k of ['urbano','glass','paving','road','solid','steel','pavers','cement'])grupo.add(new T.Mesh(geo,mats[k]))
+ anticiparInicio(T,scene,camera,renderer,[grupo],new Set())
+ filaGPU(renderer).anotar()
+}catch(e){console.warn('No se pudieron adelantar los materiales.',e)}
 data[0]=data[0].filter(([id])=>ids.includes(id))
 const anteriores=new Set(scene.children)
 scene.userData.saltos=superficiesSalto()
@@ -329,7 +340,7 @@ if(realistas.length)modeloInicial?.then(modelo=>{
   o.material=tela
   grupo.add(o)
  }
- if(precompilar?.paralelo)precompilar(grupo)
+ if(precompilar?.paralelo||deUnoEnUno)precompilar?.(grupo)
  else pielInicial=grupo
 })
 // El núcleo ya tiene sus cotas. Adelantar las cajas de las cuadras móviles.
@@ -345,6 +356,25 @@ const inicialInferior=remota==='paso94'||remota==='glorieta'
 // Lo que hay que tener listo para entrar, en metros. Lo de más allá se pide al quitar la pantalla de carga.
 const cercaInicial=telefono?265:530
 ciudad.alcanceInicial=cercaInicial
+// Programas que hacen falta al entrar o al rato de jugar. En celular se piden desde aquí, de a uno, mientras se arman las
+// cuadras: sin enlace en paralelo, pedidos todos al final eran varios segundos de carga sin nada más que hacer.
+async function pedirVariantes(goteo=false){
+ const autos=programasAutos(),marcados=anticiparActores(autos)
+ const calles=[...autos,materialTela(),...piso.anticipar,...anticiparExcavacion(mats,T)]
+ if(Math.hypot(p.x,p.z+115)<760)calles.push(...recorte94.anticipar)
+ const figuras=[]
+ if(Math.hypot(p.x-1750,p.z-8600)<1200){
+  const {anticipoEstatua}=await import('./centroVida.js')
+  figuras.push(anticipoEstatua(T))
+ }
+ return anticiparVariantes(T,scene,camera,renderer,mats.windows,calles,figuras,marcados,reflejar(mats.windows.clone(),mats.sonda),goteo?mallasAutos():[],goteo)
+}
+const sinVariantes=e=>console.warn('No se pudo adelantar el enlace de materiales.',e)
+let variantes=null
+if(deUnoEnUno&&precompilar&&!soloVista){
+ pedirVariantes(true).then(v=>{variantes=v},sinVariantes)
+ ciudad.alCeder=()=>variantes?.paso()
+}
 const preparandoCiudad=Promise.all([ciudad.centrar(p.x,p.z),piso.preparar(p.x,p.z)])
 const fachadas=iniciar({hayCelda:(i,j)=>i===-1&&j===-2,montar:montarThree(T,scene,mats.env,altura,mats.sonda,mats.ash),alCambiar:()=>{renderer.shadowMap.needsUpdate=true}})
 fachadas.actualizar({x:p.x,z:p.z,dx:Math.sin(p.a),dz:-Math.cos(p.a)})
@@ -1366,19 +1396,7 @@ async function prepararInicio(){
  // Adelantar mallas y programas opcionales mientras se preparan las calles.
  // Las peticiones se comparten con el juego y no bloquean el arranque.
  coches.preparar()
- let terminarVariantes
- if(!soloVista)try{
-  const autos=programasAutos(),marcados=anticiparActores(autos)
-  const calles=[...autos,materialTela(),...piso.anticipar,...anticiparExcavacion(mats,T)]
-  if(hypot(p.x,p.z+115)<760)calles.push(...recorte94.anticipar)
-  const figuras=[]
-  if(hypot(p.x-1750,p.z-8600)<1200){
-   const {anticipoEstatua}=await import('./centroVida.js')
-   figuras.push(anticipoEstatua(T))
-  }
-  terminarVariantes=anticiparVariantes(T,scene,camera,renderer,mats.windows,calles,figuras,marcados,reflejar(mats.windows.clone(),mats.sonda))
- }
- catch(e){console.warn('No se pudo adelantar el enlace de materiales.',e)}
+ if(!soloVista&&!variantes)variantes=await pedirVariantes().catch(sinVariantes)
  const limite=performance.now()+10000,canal=new MessageChannel()
  apurarAutos(true)
  // Resolver las fuentes de los rótulos mientras carga (1 a 4 ms cada una en juego).
@@ -1403,6 +1421,7 @@ async function prepararInicio(){
    autos=!mostrarAutos(p,0)&&!dosRuedas&&!autosPorVer()
   }
   precompilar?.adelantar()
+  variantes?.paso?.()
   calentar?.(3)
   if(personaje&&personas&&autos&&!gente.lista.some(q=>q.cargando&&!q.cuerpo)){
    barra.style.setProperty('--avance',.95)
@@ -1435,7 +1454,8 @@ async function prepararInicio(){
   }
   catch(e){console.warn('No se pudo anticipar la vista inicial.',e)}
  }
- try{terminarVariantes?.()}catch(e){console.warn('No se pudo preparar un material.',e)}
+ try{variantes?.()}catch(e){console.warn('No se pudo preparar un material.',e)}
+ variantes=null;ciudad.alCeder=null
  // Solo las piezas ya montadas de los vehículos, sin pedir otros modelos.
  if(precarga)for(const o of scene.children)if(o.userData.auto&&o.visible)o.traverseVisible(precarga.agregar)
  pielInicial=null
