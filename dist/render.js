@@ -1,3 +1,4 @@
+import {cine,LENTE} from './lente.js'
 import {radioCopas} from './nivelGrafico.js'
 import {relojSolar,leerHora,prepararCielo} from './cielo.js'
 import {luzDelDia,iluminarReflejos,sereno} from './luzDelDia.js'
@@ -123,7 +124,14 @@ export let luz=null
 // cuando la GPU no alcanza el refresco de la pantalla. Por defecto, apagado.
 const escala=resolucion(software,mobile,resize,
  new URLSearchParams(globalThis.location?.search).get('escala3d')==='auto'?r=>renderFilm.escala3d(r):null)
-let angular=false,encuadre=0
+let angular=false,encuadre=0,cerrado=LENTE.amplio
+// Lente de la cámara exterior (lente.js). El celular parado conserva el suyo: a lo ancho ya ve poco.
+export function enfocar(fov){
+ if(fov===cerrado)return
+ cerrado=fov
+ if(!encuadre&&!angular&&camera.aspect>=1){camera.fov=fov;camera.updateProjectionMatrix()}
+}
+export const lenteActual=()=>cerrado
 export function lenteReferencia(fov){encuadre=fov;resize()}
 export function cambiarAngular(){
  angular=!angular;resize();return angular
@@ -134,7 +142,7 @@ const [maxVistaX,maxVistaY]=gl.getParameter(gl.MAX_VIEWPORT_DIMS)
 let ahorro=false
 export function ahorrarPixeles(v){ahorro=!!v;resize()}
 export function resize(){
- let a=innerWidth/innerHeight;camera.aspect=a;camera.fov=encuadre||(angular?(a<1?91:86):(a<1?83:71));camera.updateProjectionMatrix()
+ let a=innerWidth/innerHeight;camera.aspect=a;camera.fov=encuadre||(angular?(a<1?91:cine?LENTE.amplio:86):(a<1?83:cerrado));camera.updateProjectionMatrix()
  // setPixelRatio también redimensiona el canvas. Actualizar los tres
  // valores juntos evita descartar dos veces la superficie de dibujo.
  // En modo nativo sólo limitan la pantalla y los destinos WebGL.
