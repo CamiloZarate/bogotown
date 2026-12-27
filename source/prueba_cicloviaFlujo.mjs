@@ -88,6 +88,20 @@ function niveles(){
  console.log('a distinta altura: sube o baja',peor.toFixed(3),'m por metro, espera máxima',espera.toFixed(1),'s')
  assert(peor<.25,'cambian de altura de golpe: '+peor);assert(espera<14,'esperan turno con una vía que pasa por otro nivel: '+espera)
 }
+// Una unión con carros: a `v` le cruza una avenida pegada al nudo y `r` llega de lado, sin cinta propia. Desde 5 s después de cerrada la cinta,
+// nadie está en la calzada de los carros, venga por donde venga: se mira dónde está el cuerpo, también en plena curva.
+function cintas(){
+ for(const [n,s,cupo] of [['después del nudo',311,140],['antes del nudo',289,140],['en el nudo',300,140],['después, con poca gente',311,30]]){
+  const L=[{id:'v',tramo:3,p:recta(0,300,0,-300),ancho:3.4,cruces:[{s,x:0,z:300-s,ancho:12,nombre:'',principal:true}]},{id:'r',tramo:5,p:recta(300,0,0,0),ancho:3.2,cruces:[]}]
+  const F=flujo({lineas:L,semilla:6,cupo}),c=L[0].cruces[0],pasan=new Set();let malos=0,ej='',espera=0
+  for(let i=0;i<30*150;i++){F.avanzar(1/30,{x:9,z:14,a:0});const cerrado=!paso(c,F.reloj)&&!paso(c,F.reloj-5)
+   for(const q of F.actores){if(!q.vivo)continue;const en=abs(q.x)<3.4&&abs(q.z-c.z)<c.ancho/2-.5
+    if(en&&cerrado){malos++;ej||=`${q.clase} ${q.linea} t${F.reloj.toFixed(1)} s${q._s.toFixed(1)} g${q._g} v${q.v.toFixed(1)}`}
+    if(en)pasan.add(q._i+'_'+q.variante);if(q._pa===0&&!q._cr)espera=max(espera,q.quieto)}}
+  console.log('cinta '+n+':',pasan.size,'pasan,',malos,'con los carros andando, espera máxima',espera.toFixed(0),'s')
+  assert.equal(malos,0,'cruzan con la cinta cerrada ('+n+'): '+ej);assert(pasan.size>cupo/7,'casi nadie cruza ('+n+'): '+pasan.size)
+ }
+}
 // Regla de la casa: los niños no aparecen donde hay carros ni balas.
 function ninos(lineas){
  const crio=q=>q.clase==='biciNino'||q.clase==='biciSilla',P=[{x:0,z:0}],j={x:1.8,z:300,a:0},F=flujo({lineas,semilla:3,cupo:140}),cruce=regulados(lineas[0]).at(-1).c
@@ -119,7 +133,7 @@ if(import.meta.url==='file://'+process.argv[1]){
  const F=flujo({lineas:REDCITA,semilla:2,cupo:140});let cerca=99
  for(let i=0;i<900;i++){const p={x:1.8,z:400-i*.08,a:0};F.avanzar(1/30,p,true);for(const q of F.actores)if(q.vivo)cerca=min(cerca,hypot(q.x-p.x,q.z-p.z))}
  assert(cerca>45,'hay gente a '+cerca+' m de un carro')
- niveles();ninos(REDCITA)
+ niveles();cintas();ninos(REDCITA)
  // Costo: con 140 personas, menos de 0,4 ms por cuadro en un Mac; aquí se deja holgura para máquinas ocupadas.
  const C=flujo({lineas:REDCITA,semilla:2,cupo:140}),p={x:1.8,z:300,a:0};for(let i=0;i<1500;i++)C.avanzar(1/60,p);const t0=performance.now();for(let i=0;i<1500;i++)C.avanzar(1/60,p)
  const ms=(performance.now()-t0)/1500;console.log('costo con',C.n,'personas:',ms.toFixed(3),'ms por cuadro');assert(ms<1.2,'muy caro: '+ms)
