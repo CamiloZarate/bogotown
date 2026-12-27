@@ -21,9 +21,9 @@ assert.equal(globalThis.fetch,deFabrica,'en computador nadie toca fetch')
  const guardada=(archivo,trozo,margen=0)=>{
   const lineas=leer(archivo).split('\n'),donde=lineas.flatMap((l,i)=>l.includes(trozo)?[i]:[])
   assert.ok(donde.length,'falta '+trozo)
-  for(const i of donde)assert.ok(lineas.slice(Math.max(0,i-margen),i+1).some(l=>l.includes('telefono')),trozo+' sin `telefono`: '+lineas[i].trim())
+  for(const i of donde)assert.ok(lineas.slice(Math.max(0,i-margen),i+1).some(l=>/(telefono|movil)(\)|\?|&&)/.test(l)),trozo+' sin `telefono`: '+lineas[i].trim())
  }
- guardada('juego.js','setInterval(()=>precompilar');guardada('ciudad.js','empacar(T,o)');guardada('render.js','soltarLienzos(T)');guardada('edificiosFoto.js','hasta(1024)')
+ guardada('juego.js','setInterval(()=>precompilar');guardada('ciudad.js','empacar(T,o)');guardada('render.js','soltarLienzos(T)');guardada('edificiosFoto.js',"'telefono/'");guardada('casasPopulares.js',"'casas/telefono/'");guardada('render.js','onUpdate=soltarImagen');guardada('modelosPersonas.js','onUpdate=soltarImagen')
  assert.ok(leer('juego.js').includes('cercaInicial=telefono?265:530'),'el computador espera más ciudad antes de entrar')
  assert.ok(!leer('index.html').includes('data-auto'))
 }

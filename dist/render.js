@@ -20,7 +20,7 @@ import {vegetacion} from './vegetacion.js'
 import {variarSuelos} from './suelos.js'
 import {muros,murosGLSL,camposMuro,conPatina} from './patina.js'
 import {conCortina} from './muroCortina.js'
-import {soltarLienzos} from './soltar.js'
+import {soltarLienzos,soltarImagen} from './soltar.js'
 import {telefono} from './telefono.js'
 import {insistir} from './turnos.js'
 import {brillo,darBrillo,orientarCielo,corregirAlbedo,hojaClara,destelloGLSL} from './brillo.js'
@@ -334,6 +334,7 @@ export async function setup(){
   if(k!=='variacion_suelo'&&k!=='arbolado')t.anisotropy=maxAniso
   // La oclusión del núcleo sólo se lee en rojo: un byte por texel, no cuatro.
   if(k==='ao')t.format=T.RedFormat
+  if(telefono)t.onUpdate=soltarImagen
   $('#track').style.setProperty('--avance',++n/(files.length+3))
  }))
  if(luz){
