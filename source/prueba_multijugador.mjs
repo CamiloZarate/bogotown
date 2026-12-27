@@ -88,7 +88,7 @@ try{
  pon('rides.js','export const monturaAjena=()=>null,quitarMonturaAjena=()=>{},pose=()=>{}');pon('espacio.js','export const calleCercana=()=>[Infinity]')
  pon('sedes.js','export const apoyoAndino=()=>0,apoyoRosa=()=>0,apoyoUnilago=()=>0,apoyoNoroccidente=()=>0,apoyoSantaAna=()=>0')
  mkdirSync(join(tmp,'calle'));cpSync(new URL('calle/sala.bin',dist),join(tmp,'calle/sala.bin'))
- for(const n of ['multijugador','figurasSala','telefono','salto','impactos','arsenal','personajes','cartografia','enemigos','idioma'])copyFileSync(new URL(n+'.js',dist),join(tmp,n+'.js'))
+ for(const n of ['multijugador','figurasSala','telefono','salto','impactos','arsenal','personajes','cartografia','enemigos','idioma','leyendas'])copyFileSync(new URL(n+'.js',dist),join(tmp,n+'.js'))
  const traer=n=>import(pathToFileURL(join(tmp,n+'.js'))),T=await import('../dist/three.module.min.js')
  const [{multijugador},{abrirSala,figurasSala},{personaJugador}]=await Promise.all(['multijugador','figurasSala','enemigos'].map(traer))
  const scene=new T.Scene(),p={x:390,z:-139,a:0,v:0,seat:null},hud=new Elemento()
