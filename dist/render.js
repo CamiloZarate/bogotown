@@ -1,5 +1,5 @@
 import {cine,LENTE} from './lente.js'
-import {radioCopas} from './nivelGrafico.js'
+import {radioCopas,ligero} from './nivelGrafico.js'
 import {relojSolar,leerHora,prepararCielo} from './cielo.js'
 import {luzDelDia,iluminarReflejos,sereno} from './luzDelDia.js'
 import {solGradual} from './solGradual.js'
@@ -105,7 +105,7 @@ scene.add(hemi,sun,sun.target);sun.castShadow=true
 // Reserva exterior para que el límite de 52 m siga cubierto al caminar.
 // La densidad en texeles por metro se conserva en los tres perfiles.
 const sh=sun.shadow,radio=52*7/6
-sh.mapSize.setScalar(software?1200:mobile?1792:3584)
+sh.mapSize.setScalar(software?1200:ligero?1024:mobile?1792:3584)
 Object.assign(sh.camera,{left:-radio,right:radio,top:radio,bottom:-radio,near:2,far:238})
 sh.normalBias=.019;sh.bias=-.00006
 // Three cuenta juntas las texturas de vértice y de fragmento, pero las compara con
@@ -138,6 +138,9 @@ export function cambiarAngular(){
 }
 const limiteTextura=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
 const [maxVistaX,maxVistaY]=gl.getParameter(gl.MAX_VIEWPORT_DIMS)
+// En un Android flojo las imágenes suben a 512 px de lado como mucho: un cuarto de la memoria. Three las achica al subirlas.
+// El lienzo ya leyó el límite real, y el mapa del sol lo encuentra en ladoReal (sombras.js).
+if(ligero){renderer.capabilities.ladoReal=renderer.capabilities.maxTextureSize;renderer.capabilities.maxTextureSize=512}
 // Ahorro de batería: menos píxeles por cuadro (juego.js limita además los cuadros).
 let ahorro=false
 export function ahorrarPixeles(v){ahorro=!!v;resize()}
