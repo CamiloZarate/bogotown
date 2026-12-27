@@ -300,7 +300,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    for(let i=0;i<=v.N;i++){
     const s=i*v.H;let libre=i<v.N&&s>v.lo+16&&s<v.hi-16
     if(libre)for(const h of v.hitos){const m=h.cs.length?VUELTA:16;if(s>h.a-m&&s<h.b+m){libre=false;break}}
-    if(libre&&v.malo[i])libre=false
+    if(libre&&(v.malo[i]||v.W[i]<2.3))libre=false // ni en lo angosto, donde la vuelta tranca a todos
     if(libre){if(a<0)a=s}else if(a>=0){const b=s-v.H;if(b-a>=PEDAZO)v.ninos.push(a,b);a=-1}
    }
   }
@@ -722,9 +722,10 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    if(q._g!==2&&g._g!==2&&g._v===v&&g._e===e){ad=(g._s-q._s)*e;la=g._u-q._u}
    if(abs(ad)<14&&abs(la)<9){
     // Si no caben de lado, en fila.
-    const cabe=g._u+q._gu<W-q._r-.02&&!(q._cr&&(e>0?q._nb-q._s:q._s-q._na)<30), // antes de la vuelta, en fila
+    const cabe=g._u+q._gu<W-q._r-.02&&W>1.6&&!(q._cr&&(e>0?q._nb-q._s:q._s-q._na)<30), // antes de la vuelta, en fila
      gs=cabe&&q._re===0?q._gs:min(q._gs,-(q._hl+g._hl+.35)),er=ad+gs
-    v0=min(max(v0*.6,g.v+topa(er*.75,-1.4,1.8)),q._c*1.35+1);if(adentro)v0=max(v0,1.4);else if(er<-.4&&g.v<.3&&(g._pa>0||er<-4)&&q.quieto<9)v0=0;else if(g.v<.15&&abs(er)<.35)v0=0
+    v0=min(max(v0*.6,g.v+topa(er*.75,-1.4,1.8)),q._c*1.35+1);if(adentro)v0=max(v0,1.4);else if(ad<0&&ad>-9&&abs(la)<1.1&&g._pa===0)v0=max(v0,q._c*.7) // si quien guía viene justo detrás, esperarlo sería taparle el paso
+    else if(er<-.4&&g.v<.3&&(g._pa>0||er<-4)&&q.quieto<9)v0=0;else if(g.v<.15&&abs(er)<.35)v0=0
     pu=topa(la+q._u+q._gu,q._r+.05,W-q._r-.02)
    }else v0=q._c*(ad>0?1.3:.75)
   }else if(q._n>1&&q._g!==2&&!adentro){
@@ -735,7 +736,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // Orillarse un rato: a tomar algo, a descansar.
   if(guia&&q._g===0){
    q._as-=dt
-   if(q._pa===0&&q._as<0){const h=H[q._h],o=H[q._h-e];if((!h||(e>0?h.a-q._s:q._s-h.b)>22)&&(!o||(e>0?q._s-o.b:o.a-q._s)>10+q._n*2.5)){q._pa=1;q._rt=entre(14,55)}else q._as=8}
+   if(q._pa===0&&q._as<0&&W>2.2){const h=H[q._h],o=H[q._h-e];if((!h||(e>0?h.a-q._s:q._s-h.b)>22)&&(!o||(e>0?q._s-o.b:o.a-q._s)>10+q._n*2.5)){q._pa=1;q._rt=entre(14,55)}else q._as=8}
    if(q._pa===1&&caja&&q._ry<7){q._pa=0;q._as=8}
    if(q._pa===1){pu=W-q._r-.06;v0=min(v0,abs(q._u-pu)<.35?0:1.8+abs(q._u-pu));if(q.v<.06){q._pa=2;q.gesto=q._f<3||q._f===6?'toma':'descansa'}}
    else if(q._pa===2){pu=q._u;v0=0;q._rt-=dt;if(q._rt<0){let libre=true;for(let i=0;i<n;i++)if(ND[i]<.5&&ND[i]>-13&&NV[i]>1&&abs(NL[i])<1.1&&-ND[i]<NV[i]*2.2)libre=false;if(libre){q._pa=0;q._as=entre(240,1200);q.gesto=''}}}
