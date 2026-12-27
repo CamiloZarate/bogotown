@@ -91,8 +91,8 @@ try{
  c.liberar();assert.equal(scene.children.length,0)
  // En lo angosto no hay nada en la mitad: ni valla con menos de 2,9 m de semiancho ni cono con menos de 2,4.
  for(const [w,que] of [[2,/^(valla|cono)/],[2.6,/^valla/]]){
-  const fina={...linea,id:'fina'+w,ancho:w,anchos:Float32Array.from(linea.anchos??linea.s,()=>w),cruces:[]}
-  const mal=planear(fina,0,600,[]).cosas.filter(q=>que.test(q.que)&&Math.abs(q.x-linea.p[0])<w*.5)
+  const fina={...linea,id:'fina'+w,ancho:w,anchos:new Float32Array([w,w]),cruces:[]}
+  const mal=planear(fina,0,600.1).cosas.filter(q=>que.test(q.que)&&Math.abs(q.x-linea.p[0])<w*.5)
   assert.equal(mal.length,0,`semiancho ${w}: ${mal.length} ${mal[0]?.que} en la mitad`)
  }
  console.log('Calle en ciclovía:',lleno,'piezas alrededor del cruce,',plan.cosas.length,'en 600 m,',plan.cosas.filter(q=>q.que.startsWith('puesto')).length,'puestos,',tri,'triángulos la más pesada')
