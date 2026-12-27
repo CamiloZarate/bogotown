@@ -2,7 +2,7 @@
 // bicicletas. Todos salen de una sola tabla de puntos y una lámina (calle/trafico.bin, source/personas/ciclovia.mjs trafico), como la
 // gente de la ciclovía, con las poses de cicloviaPoses.js: un material y a lo sumo dos llamadas, la de cerca y la de lejos.
 // El piloto simple de rides.js queda mientras esto llega, y sigue mandando en las caídas: la figura toma su lugar y su giro.
-import {abrir,ANCHO,POR_FILA,ceder,COMUN,tablaPuntos,laminaGris,indiceTiras} from './cicloviaGente.js'
+import {abrir,ANCHO,POR_FILA,COMUN,tablaPuntos,laminaGris,indiceTiras} from './cicloviaGente.js'
 import {esqueleto,ciclista,motorista,tendido,HUESOS} from './cicloviaPoses.js'
 import {LADEO,PEDALEO,mostrarPiloto} from './jinete.js'
 const {floor,max,min,PI}=Math,VUELTA=24,ESTRENO=8,paso=t=>t*t*(3-2*t)
@@ -13,12 +13,15 @@ async function descargar(){
  const d=await r.arrayBuffer()
  return new Uint8Array(d)[0]===31?new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():d
 }
+// Esto llega ya jugando: un pedazo de 2 ms por cuadro, para no quitarle ninguno.
+const cuadro=()=>new Promise(r=>globalThis.requestAnimationFrame?requestAnimationFrame(()=>setTimeout(r,0)):setTimeout(r,0))
 const uso=q=>q.carga?q.tipo==='bike'?'repartoBici':'reparto':q.tipo
 
 export async function pilotosTrafico({T,scene,ligeros,telefono=false,traer=descargar}){
  const q=abrir(await traer()),raiz=new T.Group(),CUPO=ligeros.length+2
  raiz.name='Pilotos del tráfico';raiz.userData.figuraSol=raiz.userData.anticiparMateriales=true
- const puntos=await tablaPuntos(T,q,q.puestos.length/2),luz=await laminaGris(T,q.luz,telefono,[]),tinta=await laminaGris(T,q.tinta,telefono,[])
+ const puntos=await tablaPuntos(T,q,q.puestos.length/2,cuadro),luz=await laminaGris(T,q.luz,telefono,[]);await cuadro()
+ const tinta=await laminaGris(T,q.tinta,telefono,[])
  // Una secuencia por persona y montura en que puede salir: andando, detenida y tendida.
  const filas=[],figuras=q.figuras.map(f=>({...f,sec:{}}));let reloj=performance.now()
  for(const f of figuras){
@@ -29,7 +32,7 @@ export async function pilotosTrafico({T,scene,ligeros,telefono=false,traer=desca
    const poses=b.moto?[()=>motorista(e,b),()=>motorista(e,b,{quieto:true})]:Array.from({length:2*VUELTA},(_,i)=>()=>ciclista(e,b,1,i%VUELTA/VUELTA,i<VUELTA?{}:{de:'espera'}))
    for(const hacer of [...poses,()=>tendido(e,b)]){
     const m=new Float32Array(HUESOS*12);hacer().guardar(m,0);filas.push(m)
-    if(performance.now()-reloj>3){await ceder();reloj=performance.now()}
+    if(performance.now()-reloj>2){await cuadro();reloj=performance.now()}
    }
   }
  }

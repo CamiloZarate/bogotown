@@ -62,17 +62,17 @@ vec3 colorC(float c){return vec3(floor(c/65536.),mod(floor(c/256.),256.),mod(c,2
 const TRAMA=`if(abs(asomaC)<.999){float r=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(asomaC>0.?r>asomaC:r<=1.+asomaC)discard;}
 `
 // Tabla de puntos en una textura (también la de pilotosTrafico.js).
-export async function tablaPuntos(T,q,N){
+export async function tablaPuntos(T,q,N,pausa=ceder){
  // Los puntos vienen sin repetir y como diferencias (`apretar` en el generador).
  const NT=q.puestos.length/2,U=q.distintos.length/16,filas=Math.ceil(N/(ANCHO/2)),datos=new Uint16Array(ANCHO*filas*4),unicos=new Uint16Array(U*8)
  let t=performance.now()
  for(let c=0;c<8;c++){
   for(let i=0,a=0;i<U;i++){const z=q.distintos[2*c*U+i]|q.distintos[(2*c+1)*U+i]<<8;a=a+(z>>>1^-(z&1))&65535;unicos[i*8+c]=a}
-  if(performance.now()-t>3){await ceder();t=performance.now()}
+  if(performance.now()-t>3){await pausa();t=performance.now()}
  }
  for(let i=0,u=0;i<N;i++){
   const r=q.puestos[i]|q.puestos[NT+i]<<8,o=(r?u-r:u++)*8;for(let k=0;k<8;k++)datos[i*8+k]=unicos[o+k]
-  if(!(i&8191)&&performance.now()-t>3){await ceder();t=performance.now()}
+  if(!(i&8191)&&performance.now()-t>3){await pausa();t=performance.now()}
  }
  const puntos=new T.DataTexture(datos,ANCHO,filas,T.RGBAIntegerFormat,T.UnsignedShortType);puntos.internalFormat='RGBA16UI';puntos.needsUpdate=true;return puntos
 }
