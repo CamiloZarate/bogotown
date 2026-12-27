@@ -46,6 +46,11 @@ for(const malo of [{t:'hola'},{t:'p',d:[1,2]},{t:'p',d:Array(11).fill(null)},{t:
 mesa.recibir(gente[3],'{{{',todos);mesa.recibir(gente[3],'"'+'x'.repeat(3000)+'"',todos)
 assert.equal(gente[9].tomar().filter(m=>m.t!=='l').length,0)
 
+// El puño lo ven los de cerca, no los de lejos; el atropello lleva su empujón; la vida viaja con la ficha.
+dice(gente[3],{t:'puno'});assert.ok(gente[4].tomar().some(m=>m.t==='puno'&&m.de===gente[3].id)&&!lejano.tomar().some(m=>m.t==='puno'))
+dice(gente[3],{t:'golpe',a:gente[4].id,daño:64,p:1,c:[0,1,8]});assert.deepEqual(gente[4].tomar().find(m=>m.t==='golpe').c,[0,1,8])
+for(const [v,llega] of [[40,40],[0,0],['x',100],[900,100]]){dice(gente[3],{t:'f',ve:'',b:2,v});assert.equal(gente[9].tomar().find(m=>m.t==='f').v,llega)}
+
 // Freno: un jugador normal con ametralladora pasa entero; quien inunda no llega a los demás y sale.
 let sacado=null
 for(let k=0;k<300;k++){reloj+=28;assert.equal(dice(gente[6],{t:'tiro',x:1,y:1,z:1,tx:2,ty:1,tz:1}),true)}
@@ -85,14 +90,14 @@ try{
  pon('package.json','{"type":"module"}')
  pon('protagonista.js',"export const PERSONA='hombre20',protagonista=()=>({actualizar(){},medidas:{},raiz:{visible:false,rotation:{},traverse(){}}})")
  pon('control.js','export const blocked=()=>false');pon('cars.js','export const cars=[],autoInvitado=()=>null,revestirAuto=()=>false,ubicarAuto=()=>{}')
- pon('rides.js','export const monturaAjena=()=>null,quitarMonturaAjena=()=>{},pose=()=>{}');pon('espacio.js','export const calleCercana=()=>[Infinity]')
+ pon('rides.js','export const monturaAjena=()=>null,quitarMonturaAjena=()=>{},pose=()=>{}');pon('espacio.js','export const calleCercana=()=>[Infinity],enSala=[],tocaAuto=(q,x,z,r)=>{const dx=x-q.x,dz=z-q.z,u=Math.cos(q.a),v=Math.sin(q.a),m=q.contorno;return Math.abs(dx*u+dz*v)<(m?.ancho??.98)+r&&Math.abs(dx*v-dz*u)<(m?.largo??2.24)+r}')
  pon('sedes.js','export const apoyoAndino=()=>0,apoyoRosa=()=>0,apoyoUnilago=()=>0,apoyoNoroccidente=()=>0,apoyoSantaAna=()=>0')
  mkdirSync(join(tmp,'calle'));cpSync(new URL('calle/sala.bin',dist),join(tmp,'calle/sala.bin'))
  for(const n of ['multijugador','figurasSala','telefono','salto','impactos','arsenal','personajes','cartografia','enemigos','idioma','leyendas'])copyFileSync(new URL(n+'.js',dist),join(tmp,n+'.js'))
  const traer=n=>import(pathToFileURL(join(tmp,n+'.js'))),T=await import('../dist/three.module.min.js')
  const [{multijugador},{abrirSala,figurasSala},{personaJugador}]=await Promise.all(['multijugador','figurasSala','enemigos'].map(traer))
- const scene=new T.Scene(),p={x:390,z:-139,a:0,v:0,seat:null},hud=new Elemento()
- const red=multijugador({T,scene,p,hud,altura:()=>12,piso:{offset:0,apoyo:()=>0},say(){},salud:{},ir(){}}),panel=hud.children.find(h=>h.id==='enLinea')
+ const vidaPropia={dañar(){}},scene=new T.Scene(),p={x:390,z:-139,a:0,v:0,seat:null},hud=new Elemento()
+ const red=multijugador({T,scene,p,hud,altura:()=>12,piso:{offset:0,apoyo:()=>0},say(){},salud:vidaPropia,ir(){}}),panel=hud.children.find(h=>h.id==='enLinea')
  panel.querySelector('.nombre').value='QA';panel.querySelector('.sala').value='prueba';panel.querySelector('.entrar').onclick()
  const llega=m=>conector.onmessage({data:JSON.stringify(m)}),raiz=()=>scene.getObjectByName('Jugadores de la sala')
  const rato=async f=>{for(let k=0;k<400&&!f();k++)await new Promise(r=>espera(r,5));assert.ok(f(),'No cargó calle/sala.bin')}
@@ -131,6 +136,25 @@ try{
  llega({t:'cae',de:'j3'});for(let k=0;k<90;k++){reloj+=1000/60;red.actualizar(1/60,{})}
  const caidos=lugares().filter(q=>Math.abs(q.e[5])<.2);revisar(avance,'Con uno caído');assert.equal(caidos.length,1)
  performance.now=real
+
+ // Nadie atraviesa a nadie: a pie se choca con los demás; encima de otro, uno se corre; en carro, se atropella.
+ {
+  const {enSala,tocaAuto}=await traer('espacio'),dichos=[],danos=[],vivo=red.puntos()[4],id=gentio[4].id
+  conector.send=s=>dichos.push(JSON.parse(s));Object.assign(p,{x:vivo.x+30,z:vivo.z,a:0,v:0,seat:null})
+  const cuadros=n=>{for(let k=0;k<n;k++)red.actualizar(1/60,{arma:0,ataque:-1})}
+  cuadros(2);assert.ok(enSala.length>20&&enSala.some(q=>tocaAuto(q,vivo.x,vivo.z,.2)),'Los demás ocupan su sitio')
+  Object.assign(p,{x:vivo.x+.05,z:vivo.z});cuadros(60);assert.ok(Math.hypot(p.x-vivo.x,p.z-vivo.z)>.4,'Encima de otro, uno se corre')
+  // Puño: avisa a la sala una vez por golpe.
+  dichos.length=0;red.actualizar(1/60,{arma:0,ataque:.1});red.actualizar(1/60,{arma:0,ataque:.3});red.actualizar(1/60,{arma:0,ataque:.05});assert.equal(dichos.filter(m=>m.t==='puno').length,2)
+  // Carro a 12 m/s sobre él: un solo atropello, con dirección, y ya no hace de pared.
+  dichos.length=0;p.seat={a:0};Object.assign(p,{x:vivo.x,z:vivo.z+1.5,v:12});cuadros(3)
+  const g=dichos.filter(m=>m.t==='golpe'&&m.a===id);assert.equal(g.length,1);assert.deepEqual([g[0].c[0],g[0].c[1],g[0].p],[0,-1,1]);assert.ok(g[0].daño>=90)
+  assert.ok(!enSala.some(q=>tocaAuto(q,vivo.x,vivo.z,.1)),'Al que se atropella no se le estrella uno')
+  // Y al revés: el atropellado sale despedido.
+  p.seat=null;Object.assign(p,{x:vivo.x+40,z:vivo.z,v:0});cuadros(2);vidaPropia.dañar=n=>danos.push(n)
+  const z=p.z;llega({t:'golpe',de:id,daño:64,p:1,c:[0,1,8]});cuadros(90);assert.deepEqual(danos,[64]);assert.ok(p.z-z>.8&&p.z-z<4,'Empujón: '+(p.z-z))
+  llega({t:'golpe',de:id,daño:24});llega({t:'golpe',de:id,daño:24,p:1,c:['x',null,1e9]});assert.deepEqual(danos,[64,12,24],'La bala a la mitad, el puño completo')
+ }
 
  // El zapato que pisa se queda donde pisó.
  const zapatos=[13,16],pie=(f,a,b,k,h)=>{const o=r=>(r*q.porCuadro+h)*12,v=[0,0,0].map((_,c)=>{const B=huesoEnReposo[f][h],e=r=>q.huesos[o(r)+c*4]*B[0]+q.huesos[o(r)+c*4+1]*B[1]+q.huesos[o(r)+c*4+2]*B[2]+q.huesos[o(r)+c*4+3];return e(a)*(1-k)+e(b)*k});return v}

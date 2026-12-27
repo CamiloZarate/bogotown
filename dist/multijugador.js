@@ -13,6 +13,7 @@ import {cars,autoInvitado,revestirAuto,ubicarAuto} from './cars.js'
 import {monturaAjena,quitarMonturaAjena,pose} from './rides.js'
 import {telefono} from './telefono.js'
 import {figurasSala} from './figurasSala.js'
+import {enSala,tocaAuto} from './espacio.js'
 import {semilla,iniciarCaida,posarCaida,libreParaCaer,personaJugador} from './enemigos.js'
 import {tr,sinIdioma} from './idioma.js'
 import {doble,glifo,segun} from './leyendas.js'
@@ -28,6 +29,8 @@ const ATRASO=.14,ADELANTO=.25
 // Personajes completos a la vez, los más cercanos. Cada uno son unos miles de triángulos y su propio esqueleto, así que
 // el cupo baja solo si el equipo no llega a unos 40 cuadros por segundo y vuelve a subir si le sobra.
 const PERSONAJES=telefono?[4,8]:[8,28],CERCA=140,LEJOS=420
+// Medio ancho y medio largo de quien va a pie o en moto, para chocar (tocaAuto, en espacio.js).
+const PERSONA_CHOQUE={ancho:.2,largo:.2,centro:0},MOTO_CHOQUE={ancho:.36,largo:.98,centro:0}
 const COLORES=['#ff5c5c','#4fc3ff','#ffd84f','#7dff9b','#ff8cf0','#4f7dff','#c6ff4f','#4fffe0']
 
 export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,ir}){
@@ -258,9 +261,10 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   return c.sport?'s/'+color:'c/'+(c.real||'logan2')+'/'+color+'/'+(c.num||'BOG 093')+'/'+(c.taxi?1:0)
  }
  function enviarFicha(){
-  const ve=vehiculo(p.seat),clave=ve+' '+bajas
+  // La vida va con la ficha: quien pega ve cuánto le queda al otro.
+  const ve=vehiculo(p.seat),v=Math.max(0,Math.min(100,Math.ceil(salud.vida??100))),clave=ve+' '+bajas+' '+v
   if(clave===ultimaFicha)return
-  ultimaFicha=clave;enviar({t:'f',ve,b:bajas})
+  ultimaFicha=clave;enviar({t:'f',ve,b:bajas,v})
  }
  function enviarPosicion(quieto){
   const c=p.seat,propio=estado,n=(v,k)=>+(+v||0).toFixed(k)
@@ -339,6 +343,8 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   const b=Number.isSafeInteger(f.b)&&f.b>=0?f.b:0
   o.ve=f.ve.slice(0,40)
   if(b!==o.bajas){o.bajas=b;pintar()}
+  const v=Number.isInteger(f.v)&&f.v>=0&&f.v<=100?f.v:100
+  if(v!==o.vida){if(v<o.vida)o.dolor=1;o.vida=v;etiquetar(o)}
  }
  function recibir(m){
   if(!m||typeof m.t!=='string'||(m.t!=='hola'&&!yo))return
@@ -370,12 +376,15 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   if(m.t==='entrar'){const nuevo=!o.nombre;o.nombre=m.nombre.slice(0,18);etiquetar(o);if(nuevo)anunciar(o,tr('{nombre} entró a la sala',{nombre:o.nombre}));pintar()}
   else if(m.t==='f')ficha(o,m)
   else if(m.t==='tiro'){trazo(m);o.ataque=0;sonar?.(ARMAS[o.meta.m]?.id,{x:+m.x,z:+m.z})}
+  else if(m.t==='puno')o.ataque=0
   else if(m.t==='cae'){o.caida=0.001;linea('',tr('{nombre} cayó',{nombre:o.nombre||tr('Alguien')}),'#ff8a7a')}
   else if(m.t==='chat')linea(o.nombre||'…',m.texto.slice(0,120),o.color)
   else if(m.t==='partida')empezarPartida(m.dura,m.meta,o.nombre)
   else if(m.t==='golpe'){
    const antes=salud.muerto
-   salud.dañar(Math.min(120,+m.daño||0)*.5,tr('Te dio {nombre}',{nombre:o.nombre||tr('alguien')}))
+   // Los puños pegan completo, como a los peatones; las balas, a la mitad.
+   salud.dañar(Math.min(120,+m.daño||0)*(m.p?1:.5),tr(m.c?'Te atropelló {nombre}':'Te dio {nombre}',{nombre:o.nombre||tr('alguien')}))
+   sacudir(m.c)
    if(!antes&&salud.muerto)enviar({t:'baja',a:m.de})
   }
   else if(m.t==='baja'){
@@ -393,7 +402,7 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   const color=COLORES[semilla(id)%COLORES.length],g=new T.Group()
   g.visible=false;scene.add(g)
   o={id,nombre:'',color,g,persona:personaJugador(id),av:null,figura:null,fase:semilla(id)%97/97,movil:null,ve:'',puesto:'',ataque:-1,caida:0,tumbo:null,camino:[],compas:.1,salto:false,
-   meta:{x:0,z:0,n:0,h:0,a:0,v:0,s:false,m:0,ap:false,pi:0,sa:0},ahora:{x:0,z:0,n:0,a:0,v:0},listo:false,bajas:0,lejos:0}
+   meta:{x:0,z:0,n:0,h:0,a:0,v:0,s:false,m:0,ap:false,pi:0,sa:0},ahora:{x:0,z:0,n:0,a:0,v:0},listo:false,bajas:0,lejos:0,vida:100,dolor:0,cuerpo:{x:0,z:0,a:0,nivel:0,contorno:PERSONA_CHOQUE},atropello:-9}
   otros.set(id,o)
   etiquetar(o);figuras.pedir()
   return o
@@ -412,7 +421,7 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   const [clase,a,b,placa,taxi]=ve.split('/')
   if(clase==='m'){
    const q=monturaAjena(Number(a)|0)
-   return q&&{obj:q.obj,mover(x,z,g,n){q.nivel=n;Object.assign(q,{x,z,a:g});pose(q)},soltar(){quitarMonturaAjena(q)}}
+   return q&&{obj:q.obj,contorno:MOTO_CHOQUE,mover(x,z,g,n){q.nivel=n;Object.assign(q,{x,z,a:g});pose(q)},soltar(){quitarMonturaAjena(q)}}
   }
   const color=parseInt(clase==='s'?a:b,16),tinte=color>=0&&color<=0xffffff?color:0xd8d8d5
   if(clase==='s'){const q=cupe(tinte);if(q)return q}
@@ -420,7 +429,7 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   const q=libres.pop()??autoInvitado();if(!q)return null
   const num=/^[A-Z]{2,3} \d{3}$/.test(placa)?placa:'BOG 093'
   if(clase==='s'||!revestirAuto(q,a,tinte,num,taxi==='1'))revestirAuto(q,'logan2',tinte,num)
-  return {obj:q.obj,provisional:clase==='s',mover(x,z,g,n){q.nivel=n;ubicarAuto(q,x,z,g)},soltar(){q.obj.visible=false;q.x=q.z=1e5;libres.push(q)}}
+  return {obj:q.obj,contorno:q.contorno,provisional:clase==='s',mover(x,z,g,n){q.nivel=n;ubicarAuto(q,x,z,g)},soltar(){q.obj.visible=false;q.x=q.z=1e5;libres.push(q)}}
  }
  function vehiculoDe(o){
   const ve=o.meta.s?o.ve:''
@@ -458,7 +467,9 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   const c=document.createElement('canvas');c.width=256;c.height=64
   const x=c.getContext('2d')
   x.font='bold 34px system-ui';x.textAlign='center';x.textBaseline='middle'
-  x.lineWidth=7;x.strokeStyle='#000c';x.strokeText(o.nombre||'…',128,32);x.fillStyle=o.color;x.fillText(o.nombre||'…',128,32)
+  x.lineWidth=7;x.strokeStyle='#000c';x.strokeText(o.nombre||'…',128,28);x.fillStyle=o.color;x.fillText(o.nombre||'…',128,28)
+  // Sin heridas no hay barra.
+  if(o.vida<100&&o.vida>0){x.fillStyle='#0b1518d9';x.fillRect(78,50,100,11);x.fillStyle=o.vida>60?'#4cd964':o.vida>30?'#ffcc33':'#ff4d3d';x.fillRect(80,52,96*o.vida/100,7)}
   const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,fog:false}))
   s.scale.set(1.6,.4,1);s.position.y=2.25;s.renderOrder=20
   o.etiqueta=s;o.g.add(s)
@@ -491,7 +502,65 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   }
   if(!mejor)return null
   let usado=false
-  return {t:mejor.t,golpe(daño){if(usado)return;usado=true;enviar({t:'golpe',a:mejor.o.id,daño})}}
+  return {t:mejor.t,golpe(daño){if(usado)return;usado=true;golpear(mejor.o,daño,!estado?.arma)}}
+ }
+ function golpear(o,daño,puno){
+  o.dolor=1;enviar({t:'golpe',a:o.id,daño,...puno&&{p:1}})
+ }
+ // Atropellar o embestir: lo decide quien maneja, con lo que ve en su pantalla. c es hacia dónde sale el otro y con qué fuerza.
+ function embestir(o,v,daño){
+  const s=Math.sin(p.seat.a??p.a)*Math.sign(p.v||vPrevia),w=-Math.cos(p.seat.a??p.a)*Math.sign(p.v||vPrevia)
+  o.atropello=tiempo;o.dolor=1
+  enviar({t:'golpe',a:o.id,daño:Math.round(Math.min(120,daño)),p:1,c:[+s.toFixed(2),+w.toFixed(2),+Math.min(30,v).toFixed(1)]})
+ }
+ // Lo que recibe el golpeado: a pie sale despedido; manejando, el carro acusa el golpe.
+ let empuje=null
+ function sacudir(c){
+  if(!Array.isArray(c)||c.length!==3||!c.every(Number.isFinite))return
+  const f=Math.max(0,Math.min(30,c[2])),L=Math.hypot(c[0],c[1])||1,x=c[0]/L,z=c[1]/L
+  if(p.seat){
+   if(p.seat.avion)return
+   const a=p.seat.a??p.a
+   p.v+=(x*Math.sin(a)-z*Math.cos(a))*f*.35;p.impacto=Math.max(p.impacto||0,Math.min(6.5,f*.6))
+  }else if(f>2)empuje={x:x*Math.min(9,f*.6),z:z*Math.min(9,f*.6)}
+ }
+ // ---- Cuerpos: nadie atraviesa a nadie ----
+ // Con quien ya se está encima no se choca, para que dos no queden trabados: a pie, uno se corre hasta soltarse.
+ let faseGolpe=-1,vPrevia=0
+ function chocar(dt){
+  enSala.length=0
+  if(!yo){empuje=null;return}
+  const libre=(x,z)=>!(piso.libre?.(x,z,.29)??false)
+  if(empuje){
+   const x=p.x+empuje.x*dt,z=p.z+empuje.z*dt,k=Math.exp(-dt*3.6)
+   if(!p.seat&&!salud.muerto&&libre(x,z)){p.x=x;p.z=z;empuje.x*=k;empuje.z*=k;if(Math.hypot(empuje.x,empuje.z)<.4)empuje=null}else empuje=null
+  }
+  const c=p.seat,mio=c&&{x:p.x,z:p.z,a:c.a??p.a,contorno:c.contorno??(c.ride?MOTO_CHOQUE:null)},nivel=piso.offset||0
+  const v=Math.max(Math.abs(p.v||0),Math.abs(vPrevia));vPrevia=c?p.v||0:0
+  if(c?.avion)return
+  for(const o of otros.values()){
+   const q=o.cuerpo,a=o.ahora
+   if(!o.listo||o.caida||o.ve==='a'&&a.s||o.lejos>60)continue
+   Object.assign(q,{x:a.x,z:a.z,a:a.a,nivel:a.n,contorno:a.s?o.movil?.contorno??null:PERSONA_CHOQUE})
+   if(Math.abs(nivel-a.n)>1.2){enSala.push(q);continue}
+   if(!c){
+    if(!tocaAuto(q,p.x,p.z,.25)){enSala.push(q);continue}
+    const dx=p.x-q.x,dz=p.z-q.z,d=Math.hypot(dx,dz)||1,paso=Math.min(.12,dt*(2.4+a.v*(a.s?1:0))),ux=d<.02?1:dx/d,uz=d<.02?0:dz/d
+    if(libre(p.x+ux*paso,p.z+uz*paso)){p.x+=ux*paso;p.z+=uz*paso}
+    continue
+   }
+   const u=Math.sin(mio.a),w=-Math.cos(mio.a),reposo=tiempo-o.atropello>1
+   if(a.s){
+    if(![-1.4,0,1.4].some(t=>tocaAuto(q,p.x+u*t,p.z+w*t,.85)))enSala.push(q)
+    const lado=Math.sign(vPrevia||p.v||1),frente=(c.contorno?.largo??(c.ride?.98:2.24))-.7
+    // De frente contra el otro: contra una moto, al piloto le va peor.
+    if(v>4&&reposo&&tocaAuto(q,p.x+u*frente*lado,p.z+w*frente*lado,1.25))embestir(o,v,v*(q.contorno===MOTO_CHOQUE?6:2))
+   }else if(v>3&&reposo&&tocaAuto(mio,q.x,q.z,.3)){
+    // A 45 km/h no se levanta. La moto pega la mitad.
+    embestir(o,v,v*(c.ride?4:8));p.v*=.88
+    p.golpeUrbano={tipo:'peaton',fuerza:v,parqueada:false,caida:v>6,x:q.x,z:q.z};p.impacto=Math.max(p.impacto||0,Math.min(6.5,v*.74))
+   }
+  }
  }
 
  pintar()
@@ -532,6 +601,10 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
     envio=ENVIO
     enviarPosicion()
    }
+   // El puño no deja rastro como la bala: se avisa para que los demás vean el golpe.
+   const fase=!p.seat&&propio?.arma===0?propio.ataque:-1
+   if(yo&&fase>=0&&(faseGolpe<0||fase<faseGolpe))enviar({t:'puno'})
+   faseGolpe=fase
    actualizarPartida(dt)
    if(abrirChat.hidden===!!yo){abrirChat.hidden=!yo;if(!yo)cerrarChat()}
    const k=1-Math.exp(-dt*10),fino=1-Math.exp(-dt*22),ya=performance.now()/1000
@@ -576,24 +649,26 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
     if(!o.caida)o.tumbo=null
     else o.tumbo??=iniciarCaida(a.x,a.z,a.a,libreParaCaer,semilla(o.id))
     const q=o.tumbo,tumbado=q?Math.min(1,q.th/q.max):0,av=o.av
+    // Al recibir un golpe se dobla hacia atrás un instante.
+    o.dolor=Math.max(0,o.dolor-dt*3.2);const sacude=Math.sin(Math.PI*o.dolor)
     if(av&&!q?.quieto){
      // La vuelta del paso es una sola: al cambiar de figura a personaje sigue el mismo pie adelante.
      o.fase=av.actualizar(dt,{x:a.x,y:pie,z:a.z,a:q?a.a+q.giro*Math.min(1,q.t/.4):a.a,visible:!a.s,velocidad:q?0:a.v,desde:o.fase,
       salto:m.sa||0,vertical:0,ataque:q?-1:o.ataque,arma:q?0:arma.clase,modelo:m.m,apuntar:!q&&m.ap,pitch:m.pi,combo:0})??o.fase
      if(q)posarCaida(av,q,Math.min(.1,dt),pie,(x,z)=>sueloDePie(altura,x,z))
-     else if(av.raiz)av.raiz.rotation.x=0
+     else if(av.raiz)av.raiz.rotation.x=-.2*sacude
     }
     if(!a.s&&!av?.raiz.visible&&o.lejos<LEJOS){
      // Sin huesos que doblar, cae de una pieza.
      if(q)q.th=Math.max(q.th,q.max*Math.min(1,o.caida/.75)**2)
-     figuras.poner(o,dt,a.x,pie,a.z,q?a.a+q.giro*Math.min(1,o.caida/.4):a.a,q?0:a.v,q?q.th*q.lado:0)
+     figuras.poner(o,dt,a.x,pie,a.z,q?a.a+q.giro*Math.min(1,o.caida/.4):a.a,q?0:a.v,q?q.th*q.lado:.2*sacude)
     }
     // El nombre crece con la distancia para que se alcance a leer.
-    const alto=(av?.medidas?.coronilla??figuras.alto(o))+.3,tam=Math.max(.8,Math.min(9,(o.lejos+4)*.075))
+    const alto=(av?.medidas?.coronilla??figuras.alto(o))+.3,tam=Math.max(.5,Math.min(9,(o.lejos+4)*.075))
     o.etiqueta.scale.set(1.6*tam,.4*tam,1);o.etiqueta.visible=o.lejos<(telefono?160:260)*(volando?4:1)
     o.etiqueta.position.y=(a.s?volando?3:movil?.obj.userData.ride?2:1.9:alto+(.55-alto)*tumbado)+.2*tam
    }
-   figuras.terminar()
+   figuras.terminar();chocar(dt)
    for(let i=trazos.length-1;i>=0;i--){
     const q=trazos[i];q.t-=dt;q.l.material.opacity=Math.max(0,q.t/.12)
     if(q.t<=0){scene.remove(q.l);q.l.geometry.dispose();q.l.material.dispose();trazos.splice(i,1)}

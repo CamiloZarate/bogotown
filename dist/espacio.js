@@ -319,6 +319,9 @@ function tocaAjeno(x,z,r,nivel){
  for(const q of ajenos)if(abs(nivel-q.nivel)<=2.4&&tocaAuto(q,x,z,r))return true
  return false
 }
+// Los demás jugadores de la sala y sus vehículos (multijugador.js los renueva en cada cuadro). Chocan igual.
+export const enSala=[]
+const tocaSala=(x,z,r,nivel)=>enSala.some(q=>abs(nivel-q.nivel)<=1.2&&tocaAuto(q,x,z,r))
 const vehiculos=[cars,traffic],ejesAuto=[-1,0,1],ejesLargos=[-1,-.5,0,.5,1]
 function alcanceAuto(q,r){
  return Math.max(4.2,(q.contorno?.largo??0)+abs(q.contorno?.centro??0)+.5)+1.42*r
@@ -371,7 +374,7 @@ export function tocaAuto(q,x,z,r){
 export function bloqueo(x,z,r,except=null,checkCars=true,nivel=except?.nivel||0,soloFijos=false,cache=null,salvar=false){
  const hit=bloqueoFijo(x,z,r,nivel,soloFijos,false,salvar)
  if(hit)return hit
- if(checkCars&&(colisionBus?.(x,z,r,nivel,except)||patrullas.length&&tocaPatrulla(x,z,r,nivel,except)||ajenos.length&&tocaAjeno(x,z,r,nivel)))return 1
+ if(checkCars&&(colisionBus?.(x,z,r,nivel,except)||patrullas.length&&tocaPatrulla(x,z,r,nivel,except)||ajenos.length&&tocaAjeno(x,z,r,nivel)||enSala.length&&tocaSala(x,z,r,nivel)))return 1
  if(checkCars&&!soloFijos)for(const list of candidatos(cache,x,z,r))for(const q of list){
   if(q!==except&&abs((q.nivel||0)-nivel)<=2.4&&tocaAuto(q,x,z,r))return 1
  }
@@ -385,7 +388,7 @@ export function cabeAuto(x,z,a,c,nivel=c?.nivel||0,listas=vehiculos,cerca=null){
   const xx=x+t*u,zz=z-t*v
   const hit=bloqueoFijo(xx,zz,radio,nivel,false,true)
   if(hit)return hit
-  if(colisionBus?.(xx,zz,radio,nivel)||patrullas.length&&tocaPatrulla(xx,zz,radio,nivel,c)||ajenos.length&&tocaAjeno(xx,zz,radio,nivel))return 1
+  if(colisionBus?.(xx,zz,radio,nivel)||patrullas.length&&tocaPatrulla(xx,zz,radio,nivel,c)||ajenos.length&&tocaAjeno(xx,zz,radio,nivel)||enSala.length&&tocaSala(xx,zz,radio,nivel))return 1
   if(cerca){
    for(const q of cerca)if(tocaAuto(q,xx,zz,radio))return 1
   }else{

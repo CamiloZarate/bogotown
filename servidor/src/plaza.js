@@ -2,14 +2,14 @@
 // que van llegando y manda a cada uno un solo paquete, diez veces por segundo como mucho. No usa relojes: el paquete
 // sale con el mensaje que llega, así la sala puede dormir cuando nadie se mueve. No guarda nada en disco.
 // Del navegador llegan, con un campo t:
-//   entrar {nombre}  ·  p {d:[x,z,n,h,a,v,s,m,ap,pi,sa]}  ·  f {ve,b}  ·  tiro · golpe {a,daño} · baja {a} · cae · chat · partida
+//   entrar {nombre}  ·  p {d:[x,z,n,h,a,v,s,m,ap,pi,sa]}  ·  f {ve,b,v}  ·  tiro · puno · golpe {a,daño,p} · baja {a} · cae · chat · partida
 // y salen: hola {id,jugadores}  ·  l {j:[[id,...d],...]}  ·  los demás con de:<id del que manda>  ·  sale {de}
 export const CUPO=50,LARGO=1024
 const CADA=95,CERCA=450,LEJOS=10,DATOS=11
 // Freno por jugador: una ráfaga de 120 mensajes y 60 por segundo sostenidos. Un jugador normal manda unos 12, y con
 // ametralladora, 35. A quien siga pasándose se le cierra la conexión.
 const RAFAGA=120,RITMO=60,PACIENCIA=400
-const REENVIAR=new Set(['tiro','golpe','baja','cae','chat','partida'])
+const REENVIAR=new Set(['tiro','puno','golpe','baja','cae','chat','partida'])
 
 export class Mesa{
  constructor(ahora=()=>Date.now()){this.ahora=ahora;this.gente=new Map();this.ultimo=0;this.vuelta=0}
@@ -59,7 +59,7 @@ export class Mesa{
   }
   if(!j.nombre)return true
   if(m.t==='f'){
-   j.f={ve:typeof m.ve==='string'?m.ve.slice(0,40):'',b:Number.isSafeInteger(m.b)&&m.b>=0?m.b:0}
+   j.f={ve:typeof m.ve==='string'?m.ve.slice(0,40):'',b:Number.isSafeInteger(m.b)&&m.b>=0?m.b:0,v:Number.isInteger(m.v)&&m.v>=0&&m.v<=100?m.v:100}
    this.avisar(j,JSON.stringify({t:'f',de:j.id,...j.f}),todos)
    return true
   }
@@ -68,7 +68,7 @@ export class Mesa{
   const salida=JSON.stringify(m),solo=m.t==='golpe'||m.t==='baja'
   for(const w of todos){
    const o=this.recordar(w)
-   if(o===j||solo&&o.id!==m.a||m.t==='tiro'&&!this.cerca(j,o))continue
+   if(o===j||solo&&o.id!==m.a||(m.t==='tiro'||m.t==='puno')&&!this.cerca(j,o))continue
    this.mandar(o,salida)
   }
   return true
