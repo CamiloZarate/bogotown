@@ -108,7 +108,7 @@ function correr(P,lista){
  }
  return P
 }
-async function levantar(P,alza){
+async function levantar(P,alza=[]){
  const sl=medir(P),L=sl.at(-1),S=[]
  let h=0
  const pasos=[...new Set([...sl.map(s=>round(s*100)/100),...Array.from({length:ceil(L)},(_,k)=>k)])].sort((a,b)=>a-b)
@@ -122,9 +122,9 @@ async function levantar(P,alza){
   if(![x,z,h].every(Number.isFinite))throw Error('Punto roto a los '+s+' m: '+[x,z,h,P[i-1],P[i]])
   S.push([x,z,min(P[i-1][2]??3.6,P[i][2]??3.6),h])
  }
- if(alza){
-  const [a,b,m]=alza,s=medir(S),cual=([x,z])=>s[S.reduce((k,p,i)=>hypot(p[0]-x,p[1]-z)<hypot(S[k][0]-x,S[k][1]-z)?i:k,0)],[d,e]=[cual(a),cual(b)]
-  S.forEach((p,k)=>{p[3]+=m*max(0,min(1,(s[k]-d)/1.5+1,(e-s[k])/1.5+1))})
+ for(const [a,b,m] of alza){
+  const s=medir(S),cual=([x,z])=>s[S.reduce((k,p,i)=>hypot(p[0]-x,p[1]-z)<hypot(S[k][0]-x,S[k][1]-z)?i:k,0)],[d,e]=[cual(a),cual(b)]
+  S.forEach((p,k)=>{p[3]=max(p[3],m*max(0,min(1,(s[k]-d)/1.5+1,(e-s[k])/1.5+1)))})
  }
  apartarTM(S)
  const guarda=new Uint8Array(S.length);guarda[0]=guarda[S.length-1]=1
@@ -198,7 +198,7 @@ for(const t of oficiales){
   for(const [de,a] of uniones)if(de===clave)l=null;else if(a===clave){const [T,I]=de.split('.');const extra=oficiales.find(o=>o.id===T).lineas[+I];l=[...extra,...l.slice(1)]}
   if(!l)continue
   for(const [a,b,puntos] of desvios[clave]||[]){const s=medir(l);l=[...l.filter((_,k)=>s[k]<a),enLinea(l,s,a).slice(0,2),...puntos,enLinea(l,s,b).slice(0,2),...l.filter((_,k)=>s[k]>b)]}
-  const sl=medir(l),L=sl.at(-1),G=guias[clave]||[],F=(libres[clave]||[]).map(([a,b,w])=>[Array.isArray(a)?sl[l.findIndex(p=>p[0]===a[0]&&p[1]===a[1])]:a,b??L,w])
+  const sl=medir(l),L=sl.at(-1),G=guias[clave]||[],F=(libres[clave]||[]).map(([a,b,w])=>[...[a,b??L].map(q=>Array.isArray(q)?sl[l.findIndex(p=>p[0]===q[0]&&p[1]===q[1])]:q),w])
   const extra=(c,co,s)=>{let m=0;for(const [a,b,lado,nombre] of G)if(s>=a&&s<=(b??L)){if(c.e.s&&lado&&co*lado<.3)m+=60;if(nombre&&!nombre.test(c.e.n))m+=40}return m}
   // Alternar trozos casados y trozos libres.
   let P=[],desde=0
