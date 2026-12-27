@@ -67,6 +67,16 @@ for(const l of lineas){
  }
 }
 
+// Donde una línea termina junto a otra se pasa de una a otra: tienen que estar a la misma altura. Si además hay otra más
+// abajo o más arriba, sólo se admite cuando la línea ya sigue a nivel por otra (la Séptima sobre el deprimido de la 26).
+let uniones=0
+for(const l of lineas)for(const s of [0,l.largo]){
+ punto(l,s,q);const {x,z,desnivel}=q,mal=[];let bien=0
+ for(const m of lineas)if(m!==l){let d=1e9,y=0;for(let t=0;t<=m.largo;t+=1){punto(m,t,r);const e=hypot(r.x-x,r.z-z);if(e<d){d=e;y=r.desnivel}}
+  if(d<14)abs(y-desnivel)<.4?bien++:mal.push(`${l.id} termina a ${d.toFixed(1)} m de ${m.id} con ${abs(y-desnivel).toFixed(1)} m de diferencia de altura`)}
+ uniones+=bien;assert.ok(bien||!mal.length,mal.join('; '))
+}
+
 // Cruces en orden, dentro de la línea y sobre ella.
 for(const l of lineas)l.cruces.forEach((c,k)=>{
  assert.ok(!k||c.s>l.cruces[k-1].s,l.id);assert.ok(c.s>-1&&c.s<l.largo+1&&c.ancho>3&&c.nombre)
@@ -116,4 +126,4 @@ for(let k=0;k<N;k++)if(enCiclovia(1160+(k*7%200)-100,-2600+(k*13%5000)))si++
 const ns=(performance.now()-t0)*1e6/N
 assert.ok(ns<400,'enCiclovia tarda '+ns.toFixed(0)+' ns')
 const t1=performance.now();for(let k=0;k<1e5;k++)cerca(1160,-2600+(k*13%5000),180)
-console.log(`${lineas.length} líneas, ${(juego/1000).toFixed(2)} km (oficial ${(total/1000).toFixed(2)}); ${lineas.reduce((s,l)=>s+l.cruces.length,0)} cruces, ${lineas.reduce((s,l)=>s+l.cruces.filter(c=>c.principal).length,0)} principales; enCiclovia ${ns.toFixed(0)} ns, ${esquinas} esquinas; cerca ${((performance.now()-t1)/100).toFixed(1)} µs`)
+console.log(`${lineas.length} líneas, ${(juego/1000).toFixed(2)} km (oficial ${(total/1000).toFixed(2)}); ${lineas.reduce((s,l)=>s+l.cruces.length,0)} cruces, ${lineas.reduce((s,l)=>s+l.cruces.filter(c=>c.principal).length,0)} principales; enCiclovia ${ns.toFixed(0)} ns, ${esquinas} esquinas, ${uniones} uniones; cerca ${((performance.now()-t1)/100).toFixed(1)} µs`)
