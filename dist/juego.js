@@ -536,11 +536,12 @@ let modoCiclovia='real'
 try{const v=localStorage.getItem(claveCiclovia);if(v==='siempre'||v==='no')modoCiclovia=v}catch{}
 if(opciones.has('ciclovia'))modoCiclovia=opciones.get('ciclovia')==='0'?'no':'siempre'
 const ciclo=crearCiclovia({T,scene,camera,altura,telefono,circuitos:circuitosCerrados,modo:modoCiclovia,
- armado:()=>jugador.estado.arma>0||ley.estrellas>0,motores:l=>red.motores(l),alCambiar:abierta=>{
+ armado:()=>jugador.estado.arma>0||ley.estrellas>0,motores:l=>red.motores(l),cargando:()=>!cargaInicial.hidden,alCambiar:abierta=>{
  if(modoCiclovia!=='real')return
  const avisar=()=>cargaInicial.hidden?say(abierta?tr('Hoy hay ciclovía hasta las 2 de la tarde'):tr('Se acabó la ciclovía por hoy')):setTimeout(avisar,900)
  avisar()
 }})
+ciclo.preparar()
 const ruidos=sonidos({mobile,piso,distanciaCalle:(x,z)=>calleCercana(x,z)[0],contexto:()=>puedeSonar()?ac:null,oyente:()=>({x:p.x,z:p.z,a:p.a+(p.aim||0)})})
 // Nada suena antes del primer toque: se baja al entrar, no mientras se espera.
 let silenciado=probar
@@ -1255,8 +1256,8 @@ function tick(now){
   coches.actualizar(dt,p,entorno,!cargaInicial.hidden)
   ambulantes.actualizar(dt,p,entorno,now)
   jauria.actualizar(dt,p)
-  // En computador se prepara mientras carga: al entrar, la calle ya está cerrada.
-  if(!telefono||cargaInicial.hidden)ciclo.actualizar(dt,p,!!p.seat?.avion)
+  // También mientras carga: al entrar, la calle ya está cerrada y no hay tirones por armar a la gente.
+  ciclo.actualizar(dt,p,!!p.seat?.avion)
   deporte.actualizar(dt,p,entorno)
   }
   actualizarTramos(p,now)
@@ -1448,7 +1449,7 @@ function comprobarInicio(){
  if(renderer.getContext().isContextLost())return false
  adelantarRecortes()
  const n=renderer.info.programs.length
- const lista=ciudad.listo(265)&&fachadas.listo()&&!autosPorVer()
+ const lista=ciudad.listo(265)&&fachadas.listo()&&!autosPorVer()&&ciclo.listo
  // Lo lejano sigue llegando durante varios segundos: aquí sólo cuenta lo que está cerca.
  estables=lista&&programas===n?estables+1:0
  programas=n

@@ -506,7 +506,7 @@ export function calle({T,scene,altura,telefono=false,paso=pasoFlujo,traer=traerG
  const ALCANCE=telefono?95:190,CERCA=telefono?14:34,CUPO=telefono?260:900,PERSONAS=telefono?8:26,LEJOS_GENTE=telefono?55:120,MEDIA=telefono?9:22
  const raiz=new T.Group();raiz.name='Calle en ciclovía';raiz.userData.anticiparMateriales=true;scene.add(raiz)
  const solidos=[],conos=[],cerradas=[],bloques=new Map(),cola=[],M=new T.Matrix4(),X=new T.Vector3(),Y=new T.Vector3(),Z=new T.Vector3(),color=new T.Color()
- let lineas=[],vivo=true,reloj=0,turno=0,espera=0,px=0,pz=0,sucio=false
+ let prisa=false,lineas=[],vivo=true,reloj=0,turno=0,espera=0,px=0,pz=0,sucio=false
  // El alias evita que Three r178 reevalúe el programa en cada dibujo (ver vendedores.js).
  const lote=(cupo,vertices,indices,material,nombre)=>{
   const m=new T.BatchedMesh(cupo,vertices,indices,material)
@@ -699,16 +699,19 @@ void main() {
   get cosas(){return [...bloques.values()].flatMap(b=>b.plan?.cosas??[])},
   // El ciclo de los cruces puede llegar después (cicloviaFlujo.js).
   set paso(f){if(f)paso=f},
+  // Con la pantalla de carga encima se arma más rápido.
+  set prisa(v){prisa=v},
   mostrar(l,p){lineas=l??[];if(p){px=p.x;pz=p.z}repasar()},
   actualizar(dt,p){
    px=p.x;pz=p.z;reloj+=dt;paso_dt=dt
-   if(!fabricar())return
+   const limite=performance.now()+(prisa?10:0)
+   while(!fabricar())if(performance.now()>=limite)return
    pedirGente()
    turno=(turno+1)%24
    if(turno===0&&!cola.at(-1)?.tarea)repasar()
    else if(cola.length){
     // Un pedazo a la vez y a lo sumo un milisegundo y medio por cuadro; el que aún no carga vuelve a intentar en el próximo repaso.
-    const b=cola.at(-1);if(b.plan||!b.vigente||montar(b,performance.now()+1.5))cola.pop()
+    do{const b=cola.at(-1);if(b.plan||!b.vigente||montar(b,max(limite,performance.now()+1.5)))cola.pop()}while(cola.length&&performance.now()<limite)
    }else if(sucio||turno===12){for(const b of bloques.values())b.d=hypot(b.x-px,b.z-pz);recoger();lista.length=indice=0}
    if(grupo){if(turno%6===3)repartir();animar()}
    detallar()

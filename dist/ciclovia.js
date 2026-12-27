@@ -11,7 +11,7 @@ const ALCANCE=230,REVISAR=20
 const ANTES=3,DESPUES=3,SUSTO=25
 const motor=p=>!!p.seat&&!p.seat.avion&&!(p.seat.ride&&p.seat.tipo==='bike')
 // armado(): el jugador lleva un arma en la mano o lo busca la policía. motores(lista): agrega los vehículos de otros jugadores.
-export function crearCiclovia({T,scene,camera,altura,telefono,circuitos=null,alCambiar,armado,motores,modo='real'}){
+export function crearCiclovia({T,scene,camera,altura,telefono,circuitos=null,alCambiar,armado,motores,cargando,modo='real'}){
  const obstaculos=[],varados=Array.from({length:12},()=>({x:0,z:0,X:0,Z:0,r:1.15})),peligros=[],sustos=[],pasos=[],grupos=new WeakMap()
  let reloj=0,px=Infinity,pz=0
  let piezas=null,pidiendo=false,abierta=false,espera=0,lineas=[],firma='',flujo=null,fallas=0,ultimo=null
@@ -54,8 +54,12 @@ export function crearCiclovia({T,scene,camera,altura,telefono,circuitos=null,alC
  return {
   get abierta(){return !!piezas},
   get estado(){return ultimo},
+  // Nada por armar: la pantalla de carga espera a esto, con su propio límite de tiempo.
+  get listo(){return !abierta||!pidiendo&&(!piezas||piezas.calle.listo)},
   get actores(){return flujo?.actores},
   modo(m){modo=m;revisar();espera=0},
+  // Pide las piezas desde ya, sin esperar el primer cuadro.
+  preparar(){revisar();espera=REVISAR;if(abierta)traer()},
   // Calzada cerrada: el que ya estaba adentro con motor cuando abrió puede salir, y mientras tanto no hay nadie cerca de él.
   // Un error aquí no puede parar la ciudad: se apaga la ciclovía y el juego sigue.
   actualizar(dt,p,volando=false){try{avanzar(dt,p,volando)}catch(e){console.warn('Se apagó la ciclovía',e);soltar();espera=Infinity}},
@@ -119,6 +123,7 @@ export function crearCiclovia({T,scene,camera,altura,telefono,circuitos=null,alC
   flujo.avanzar(dt,p,despejar,peligros)
   mirarPasos(p)
   figuras.pintar(flujo.actores,flujo.n,camera,dt)
+  calle.prisa=!!cargando?.()
   calle.actualizar(dt,p)
  }
 }
