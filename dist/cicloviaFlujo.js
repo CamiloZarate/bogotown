@@ -78,8 +78,8 @@ export function afluencia(h){
 // el guardián, el tráfico y la gente ven lo mismo sin hablarse. `t` en segundos (el reloj del flujo).
 const VERDE=46,ROJO=21,LIBRA=4
 // Donde además se juntan dos ramales, todos los cruces de esa unión llevan un solo ciclo, más largo, que reparte el paso entre ellos.
-const LARGO=76,UNION=new WeakMap(),verde=c=>UNION.has(c)?LARGO:VERDE
-const enCiclo=(c,t)=>{const m=UNION.get(c)??c,T=verde(c)+ROJO;return (t+abs(m.x*.731+m.z*.417))%T}
+const LARGO=52,LARGO_ROJO=17,UNION=new WeakMap(),verde=c=>UNION.has(c)?LARGO:VERDE
+const enCiclo=(c,t)=>{const m=UNION.get(c)??c,T=verde(c)+(UNION.has(c)?LARGO_ROJO:ROJO);return (t+abs(m.x*.731+m.z*.417))%T}
 export const paso=(cruce,t)=>enCiclo(cruce,t)<verde(cruce)
 const quedaPaso=(c,t)=>verde(c)-enCiclo(c,t) // segundos de paso que quedan; negativo, cerrado
 // La raya de espera va a RETIRO metros del borde de la calle que cruza, detrás de la cinta del guardián. Cruces tan seguidos que
@@ -95,12 +95,17 @@ export function regulados(l){
  return g
 }
 // Donde se juntan dos ramales de ciclovía se turnan por corriente (no por carros).
-const TURNO=18,CAMBIO=4
-// `n.parte`: dónde empieza y acaba el turno de cada corriente, de 0 a 1; la que sigue derecho por la unión tiene más que el ramal que muere.
-const quedaTurno=(n,f,t)=>{
- if(n.fases<2)return 99
- const T=n.c?LARGO:n.fases*(TURNO+CAMBIO),q=n.c?enCiclo(n.c,t):(t+n.des)%T,a=n.parte[f]*T,b=n.parte[f+1]*T-(n.c?2.5:CAMBIO)
- return q>=a&&q<b?b-q:q>=b&&q<b+2.5?-.5:-9
+// Donde se juntan dos ramales a la misma altura se dan paso por demanda, como cuando la gente se cede: sigue la corriente que va
+// pasando hasta que alguien de la otra lleva CEDE segundos en la raya; entonces se cierra en AVISO segundos y, libre la unión, pasa el otro.
+const CEDE=7,MINIMO=6,AVISO=2.5,LIBRE=1.5
+const quedaTurno=(n,f,t)=>n.fases<2?99:f===n.turno?(n.cierra<0?99:n.cierra-t):f===n.antes&&t<n.desde?-.5:-9
+function turnar(n,t){
+ if(n.cierra>=0&&t>=n.cierra){n.antes=n.turno;n.turno=n.sigue;n.desde=n.cierra+LIBRE;n.cierra=-1}
+ // Con los carros pasando nadie se mueve: al abrir sale primero el que más ha esperado.
+ const cerrado=n.c&&!paso(n.c,t);let g=-1,m=cerrado?n.pide[n.turno]:CEDE
+ for(let f=0;f<n.fases;f++)if(f!==n.turno&&n.pide[f]>m){m=n.pide[f];g=f}
+ if(g>=0){if(cerrado){n.turno=g;n.desde=t;n.cierra=-1}else if(n.cierra<0&&t-n.desde>MINIMO){n.sigue=g;n.cierra=t+AVISO}}
+ for(let f=0;f<n.fases;f++)n.pide[f]=0
 }
 
 const angulo=a=>{a%=TAU;return a>PI?a-TAU:a<-PI?a+TAU:a}
@@ -182,7 +187,7 @@ function proyectar(l,x,z,s0=-1){
 function nudos(vias){
  for(const v of vias){v.lo0=0;v.hi0=v.L}
  const J=[],ajusta=(v,s)=>s<9?0:s>v.L-9?v.L:s,junto2=(n,y)=>n.brazos.every(b=>abs(nivelEn(b.v,b.s)-y)<=MISMO_PISO)
- const cerca=(x,z,v,w,y,y2=y)=>{for(const n of J)if(hypot(n.x-x,n.z-z)<26&&n.brazos.some(b=>b.v===v||b.v===w)&&junto2(n,y)&&junto2(n,y2))return n;const n={x,z,brazos:[],fases:1,des:0,c:null,parte:[0]};J.push(n);return n}
+ const cerca=(x,z,v,w,y,y2=y)=>{for(const n of J)if(hypot(n.x-x,n.z-z)<26&&n.brazos.some(b=>b.v===v||b.v===w)&&junto2(n,y)&&junto2(n,y2))return n;const n={x,z,brazos:[],fases:1,c:null,pide:[0,0,0,0,0,0],turno:0,sigue:0,antes:-1,desde:0,cierra:-1};J.push(n);return n}
  const pone=(n,v,s)=>{
   for(const b of n.brazos)if(b.v===v&&abs(b.s-s)<30)return
   s=ajusta(v,s);const ini=s===0,fin=s===v.L;lugar(v,s,0)
@@ -217,8 +222,8 @@ function nudos(vias){
  }
  for(const n of J){
   // Corrientes: dos brazos enfrentados comparten turno. Con dos brazos no hay nada que turnar.
-  const B=n.brazos;n.des=abs(n.x*.37+n.z*.53)%60
-  if(B.length>2){let f=0;const ya=new Set();for(const b of B){if(ya.has(b))continue;ya.add(b);b.fase=f;let o=null,m=.7;for(const c of B)if(!ya.has(c)){const e=abs(angulo(c.a-b.a-PI));if(e<m){m=e;o=c}}if(o){ya.add(o);o.fase=f}n.parte.push(n.parte[f]+(o?1.5:1));f++}n.fases=f;const T=n.parte[f];n.parte=n.parte.map(x=>x/T)}
+  const B=n.brazos
+  if(B.length>2){let f=0;const ya=new Set();for(const b of B){if(ya.has(b))continue;ya.add(b);b.fase=f;let o=null,m=.7;for(const c of B)if(!ya.has(c)){const e=abs(angulo(c.a-b.a-PI));if(e<m){m=e;o=c}}if(o){ya.add(o);o.fase=f}f++}n.fases=f}
  }
  return J
 }
@@ -237,7 +242,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  const A=Array.from({length:cupo},(_,i)=>nuevo(i)),C=PLANTILLAS.map(()=>0)
  // La gente se reparte donde se ve: hasta R por delante de la cámara y hasta 0,58 R por detrás.
  const alcance=(dx,dz,d)=>dx*jug.fx+dz*jug.fz<-.34*d?R*.58:R
- let vias=[],J=[],t=0,grupos=0,yaVentana=0,llegada=0,L=0,meta=0,nr=0
+ let vias=[],J=[],t=0,grupos=0,yaVentana=0,llegada=0,turnoEn=0,L=0,meta=0,nr=0
  const guardadas=new Map(),RV=[],RS=new Float32Array(600),RQ=new Float32Array(600),RG=new Int16Array(600)
  // Vecinos del que se está moviendo: adelante, a la derecha, velocidad en mi rumbo y lateral, tamaño e índice (−1 jugador, −2 objeto).
  const M=cupo+24,ND=new Float64Array(M),NL=new Float64Array(M),NV=new Float64Array(M),NW=new Float64Array(M),NM=new Float64Array(M),NH=new Float64Array(M),NR=new Float64Array(M),NI=new Int16Array(M)
@@ -516,8 +521,10 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    const dx=o.x-q.x,dz=o.z-q.z;if(dx>34||dx<-34||dz>34||dz<-34||abs(o.desnivel-q.desnivel)>OTRO_PISO)continue
    const mismo=o._v===q._v&&o._e===q._e&&o._g!==2
    // Ni atravesarse a quien va al lado por el mismo sentido y sigue derecho.
-   if(mismo&&o._pa!==2&&(giro<0?o._u<q._u:o._u>q._u)){const ad=(o._s-q._s)*q._e,ju=o._hl+q._hl;if(ad<ju+1&&ad>-ju-.4-max(0,o.v-.3)*1.6)return false}
-   if((o.x-q.x3)**2+(o.z-q.z3)**2<3.2&&o.v<1)return false
+   if(mismo&&o._pa!==2&&(o._sal!==q._sal||o._nudo!==n)&&(giro<0?o._u<q._u:o._u>q._u)){const ad=(o._s-q._s)*q._e,ju=o._hl+q._hl;if(ad<ju+1&&ad>-ju-.4-max(0,o.v-.3)*1.6)return false}
+   if((o.x-q.x3)**2+(o.z-q.z3)**2<3.2&&o.v<1&&(o._g===0?o._v===q._ge&&o._e===q._gd:true))return false
+   // Los del otro ramal que todavía no llegan a su raya van a parar en ella: no es su turno.
+   if(!mismo&&o._g===0&&o._v!==q._v&&o._nudo===n&&o._ry>-.3&&(o.v<.3||o.v*o.v/4<o._ry+.3))continue
    // En la unión, el que gira a la izquierda deja pasar a los de frente.
    if(izq&&o._g===0&&o._nudo===n&&o._e===-q._e&&o._v===q._v&&o._pa===0){const dc=(o._v.hitos[o._h]?.s-o._s)*o._e;if(dc>0&&dc<13)return false}
    const sa=sin(o.a)*o.v,ca=-cos(o.a)*o.v,r=o._hl+q._r+.5
@@ -525,7 +532,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     bez(q,k/6);const px=O[0],pz=O[1],tt=antes+q._gl*k/6/vm
     if(o._g>0){if(o._go===q._v&&o._ge===q._ge&&o._gd===q._gd)continue;for(let m=0;m<=4;m++){bez(o,min(1,o._q/o._gl+m*(1-o._q/o._gl)/4));if((O[0]-px)**2+(O[1]-pz)**2<r*r)return false}}
     else if(!mismo&&o.v>.2)for(let m=-1;m<=1;m++){const tm=max(0,tt+m*.6),a=o.x+sa*tm-px,b=o.z+ca*tm-pz;if(a*a+b*b<r*r)return false}
-    else if(!mismo&&(o.x-px)**2+(o.z-pz)**2<r*r)return false
+    else if(!mismo){const ex=px-o.x,ez=pz-o.z,sx=sin(o.a),sz=-cos(o.a),l=topa(ex*sx+ez*sz,-o._hl,o._hl);if((ex-sx*l)**2+(ez-sz*l)**2<(o._r+q._r+.22)**2)return false}
    }}
   return true
  }
@@ -581,7 +588,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    if(L<34){let n=0;for(let j=0;j<F.n;j++){const o=A[j];if(o.vivo&&o._v===v&&o._e===e&&o._g===0){const d=(o._s-S)*e;if(d<L&&d>yo+.1&&d>-40)n+=o._f<3?1:.45}}
     if(n>=max(1,(anchoDe(v,S,e)/1.15|0)*max(0,L-1)/2.6))return true}}
   for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q||o._v!==v||o._e!==e||o._g===2||o.v>.7||o._pa===2||abs(o._u-q._u)>q._r+o._r+.2)continue
-   const d=(o._s-S)*e-o._hl;if(d>-(otra?14:4)&&d<fila)fila=d}
+   const d=(o._s-S)*e-o._hl;if(d>-(otra?14:4)&&d<fila&&(!otra||(o._s-b.s)*e>0))fila=d}
   if(fila>26)return false
   for(let j=0;j<F.n;j++){const o=A[j];if(!o.vivo||o===q)continue
    if(o._g>0){if(otra&&o._ge===v&&o._gd===e)antes+=2*o._hl+.6;continue}
@@ -642,7 +649,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
       let queda=99,corre=99;const largo=(e>0?h.h-h.a:h.b-h.d)+2*q._hl,une=h.n!==null&&h.n.fases>1
       for(let k=0;k<h.cs.length;k++)corre=min(corre,quedaPaso(h.cs[k],t))
       if(b&&!sigue)for(let k=0;k<b.v.hitos.length;k++){const w=b.v.hitos[k];if(w.n===h.n)for(let m=0;m<w.cs.length;m++)corre=min(corre,quedaPaso(w.cs[m],t))}
-      if(une){let f=0;for(const k of h.n.brazos)if(k.v===v&&(k.dir===-e||h.n.brazos.length<3))f=k.fase;queda=quedaTurno(h.n,f,t)}
+      if(une){let f=0;for(const k of h.n.brazos)if(k.v===v&&(k.dir===-e||h.n.brazos.length<3))f=k.fase;queda=f===h.n.turno&&t<h.n.desde?-9:quedaTurno(h.n,f,t);if(raya<1.3&&q.v<.3&&q.quieto>h.n.pide[f])h.n.pide[f]=max(.1,q.quieto)}
       q._ce=corre<=0||queda<=0
       // Entra sólo si alcanza a salir; si ya no puede frenar sin clavarse, sigue.
       const llega=max(0,raya)/max(.8,q.v),vc=max(1,v0),cruza=min(une?26:VERDE-12,largo/vc+max(0,vc-q.v)/(1.6*q._am)),frena=q.v*q.v/(2*max(.3,raya+.3)),izq=b&&!sigue&&sin(b.a-q.a)<-.3
@@ -858,6 +865,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   if(golpe)for(const q of A)q.vivo=false
   // Al llegar de golpe se puebla la calle en unos pocos cuadros, para no trancar ninguno.
   if(golpe)llegada=45;guardarNinos();contar();nacer(llegada>0);if(llegada>0&&nr)llegada--;contar()
+  if((turnoEn-=dt)<=0){turnoEn=.3;for(let i=0;i<J.length;i++)if(J[i].fases>1)turnar(J[i],t)}
   for(let k=0;k<pasos;k++){t+=h;if(k)guardarNinos();for(let i=0;i<F.n;i++){const q=A[i];if(!q.vivo)continue;q._dp+=h;if(q._dp>=(abs(q.x-jug.x)>65||abs(q.z-jug.z)>65?.06:.032)){mover(q,q._dp);q._dp=0}avanza(q,h)}}
   F.reloj=t;guardarNinos()
   // Se van donde ya no se ven: pasado el borde, y el grupo completo.
