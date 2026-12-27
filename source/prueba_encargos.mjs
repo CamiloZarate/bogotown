@@ -42,16 +42,16 @@ try{
  await writeFile(join(tmp,'package.json'),'{"type":"module"}')
  await writeFile(join(tmp,'vida.js'),'export function bytes(){throw Error("No se deben cargar avatares en esta prueba")}')
  // El minimapa de la sala no necesita cargar modelos 3D.
- await writeFile(join(tmp,'protagonista.js'),"export const protagonista=()=>({actualizar(){},raiz:{visible:true,rotation:{},traverse(){}}}),PERSONA='hombre20'")
+ await writeFile(join(tmp,'protagonista.js'),"export const protagonista=()=>({actualizar(){},montar:(dt,q,v)=>q.sentada=true,raiz:{visible:true,rotation:{},traverse(){}}}),PERSONA='hombre20'")
  await copyFile(new URL('impactos.js',raiz),join(tmp,'impactos.js'))
- for(const f of ['leyendas.js','telefono.js'])await copyFile(new URL(f,raiz),join(tmp,f))
+ for(const f of ['leyendas.js','telefono.js','jinete.js','cicloviaPoses.js'])await copyFile(new URL(f,raiz),join(tmp,f))
  // multijugador toma de enemigos.js la persona de cada jugador y la caída.
  await writeFile(join(tmp,'control.js'),'export const blocked=()=>false')
  await writeFile(join(tmp,'cars.js'),`export const traffic=[],cars=[],invitados=[],vestidos=[]
 export const autoInvitado=()=>{const q={obj:{visible:false,userData:{}},x:0,z:0,a:0};invitados.push(q);return q}
 export const revestirAuto=(q,real,color,num,taxi)=>{if(real==='nohay')return false;Object.assign(q,{real,color,num,taxi});vestidos.push(real);return true}
 export const ubicarAuto=(q,x,z,a)=>Object.assign(q,{x,z,a})`)
- await writeFile(join(tmp,'rides.js'),`export const motos=[],monturaAjena=id=>{const q={id,obj:{visible:false,userData:{ride:true}}};motos.push(q);return q},quitarMonturaAjena=q=>motos.splice(motos.indexOf(q),1),pose=()=>{}`)
+ await writeFile(join(tmp,'rides.js'),`export const motos=[],monturaAjena=id=>{const q={id,obj:{visible:false,userData:{ride:true,rider:{visible:true}}},tomado:true};motos.push(q);return q},quitarMonturaAjena=q=>motos.splice(motos.indexOf(q),1),pose=()=>{}`)
  await writeFile(join(tmp,'telefono.js'),'export const telefono=false')
  await writeFile(join(tmp,'BufferGeometryUtils.js'),'export const mergeGeometries=l=>l[0]')
  // personajes.js pone a cada uno sobre el andén o la calzada (sueloDePie) y lo
@@ -127,6 +127,8 @@ export const ubicarAuto=(q,x,z,a)=>Object.assign(q,{x,z,a})`)
  const suyo=autos.invitados[0]
  assert.deepEqual([suyo.real,suyo.color,suyo.num,suyo.obj.visible],['h1',0xb01005,'KRY 416',true])
  mensaje({t:'f',de:'ana',ve:'m/4',b:3});red.actualizar(.02);assert.ok(!suyo.obj.visible&&motos[0].id===4&&motos[0].obj.visible)
+  // En la moto va su personaje, no el piloto simple.
+  for(let i=0;i<20;i++)red.actualizar(.02);assert.ok(motos[0].sentada&&!motos[0].obj.userData.rider.visible)
  mensaje({t:'f',de:'beto',ve:'c/nohay/ffffff/<b>/1',b:0});en('beto',x0+8,z0,1);red.actualizar(.02)
  assert.equal(autos.invitados.length,1);assert.deepEqual([suyo.real,suyo.num,suyo.obj.visible],['logan2','BOG 093',true])
  mensaje({t:'f',de:'ana',ve:'',b:3});en('ana',x0,z0);en('beto',x0,z0);red.actualizar(.02);assert.ok(!motos.length&&!suyo.obj.visible)
