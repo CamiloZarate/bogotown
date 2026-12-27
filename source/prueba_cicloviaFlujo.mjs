@@ -44,8 +44,10 @@ export function medir({lineas,seg,cupo,j,hora=10.5,semilla=5,dt=1/30,altura=null
   for(let k=0;k<n;k++)if(A[k].vivo){const p1=A[k]
    for(let m=k+1;m<n;m++)if(A[m].vivo&&abs(A[m].desnivel-p1.desnivel)<2.5&&abs(A[m].x-p1.x)<2&&abs(A[m].z-p1.z)<2&&cuerpos(p1,A[m])<(A[m].lider===p1.lider&&(A[m].clase==='perro'||A[m]._cr)?-.17:-.02)){
     // Donde se juntan dos ramales la gente se mezcla sin turnos: ahí se admite que dos se rocen un momento, nunca que se queden pegados.
+    // También cuando alguien trancado más de 12 s se suelta (`_fa`): casi siempre, una familia que da la vuelta en la calle llena.
     // En el resto de la calle, nadie se toca.
-    if(F.nudos.some(u=>u.brazos.length>1&&hypot(u.x-p1.x,u.z-p1.z)<32)){r.roces++;const c=k*n+m,w=roce.get(c);roce.set(c,w&&t-w[1]<.25?[w[0],t]:[t,t]);r.roceMax=max(r.roceMax,t-roce.get(c)[0])}
+    const suelto=q=>q._fa>0||q._g===2&&q._ge===q._go
+    if(F.nudos.some(u=>u.brazos.length>1&&hypot(u.x-p1.x,u.z-p1.z)<32)||suelto(p1)||suelto(A[m])){r.roces++;const c=k*n+m,w=roce.get(c);roce.set(c,w&&t-w[1]<.25?[w[0],t]:[t,t]);r.roceMax=max(r.roceMax,t-roce.get(c)[0])}
     else{r.choques++;anota('choque',p1);anota('con',A[m])}}
    r.persona=min(r.persona,hypot(p1.x-p.x,p1.z-p.z));if(p1.v>.5&&t>3)r.andando=min(r.andando,hypot(p1.x-p.x,p1.z-p.z))
    // Dentro de la calzada: la franja de cualquier línea más el bordillo redondo de las esquinas.
