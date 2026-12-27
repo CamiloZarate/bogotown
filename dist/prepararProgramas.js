@@ -275,7 +275,7 @@ export function anticiparInicio(T,scene,camera,renderer,grupos,espera=null){
 // Variantes observadas al aparecer la primera placa, la sombra de contacto
 // o un peatón con y sin transparencia en el cristal. Solo enlazar programas:
 // la geometría de prueba y el mapa sin imagen nunca se envían a la GPU.
-export function anticiparVariantes(T,scene,camera,renderer,vidrio,entorno=[],figuras=[],marcados=false){
+export function anticiparVariantes(T,scene,camera,renderer,vidrio,entorno=[],figuras=[],marcados=false,fachada=vidrio){
  if(!renderer.compile)return
  const geo=new T.BufferGeometry(),map=new T.Texture(),lote=new T.Group()
  // Anticipar los programas de señalización, las placas sin mapa y
@@ -323,10 +323,11 @@ export function anticiparVariantes(T,scene,camera,renderer,vidrio,entorno=[],fig
   new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,map,alphaTest:.45,toneMapped:false})))
  if(vidrio?.isMaterial){
   lote.add(new T.Mesh(geo,vidrio))
-  const ventana=vidrio.clone()
+  // Puertas y vitrinas de los edificios: el vidrio de fachada, que compila otro reflejo que el de los carros (optica.js).
+  const ventana=fachada.clone()
   ventana.side=T.FrontSide;ventana.transparent=true
-  ventana.customProgramCacheKey=vidrio.customProgramCacheKey
-  ventana.onBeforeCompile=vidrio.onBeforeCompile
+  ventana.customProgramCacheKey=fachada.customProgramCacheKey
+  ventana.onBeforeCompile=fachada.onBeforeCompile
   const vitrina=ventana.clone()
   vitrina.combine=T.MultiplyOperation
   vitrina.customProgramCacheKey=ventana.customProgramCacheKey

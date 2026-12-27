@@ -18,6 +18,7 @@ import {repartirSubidas} from './subidas.js'
 import {telefono} from './telefono.js'
 import {insistir} from './turnos.js'
 import {prepararProgramas,anticiparInicio,anticiparVariantes,puertaProgramas} from './prepararProgramas.js'
+import {reflejar} from './metal.js'
 import {interiorMapa,enMapa} from './cobertura.js'
 import {sectores} from './ciudad.js'
 import {calles} from './calles.js'
@@ -1375,7 +1376,7 @@ async function prepararInicio(){
    const {anticipoEstatua}=await import('./centroVida.js')
    figuras.push(anticipoEstatua(T))
   }
-  terminarVariantes=anticiparVariantes(T,scene,camera,renderer,mats.windows,calles,figuras,marcados)
+  terminarVariantes=anticiparVariantes(T,scene,camera,renderer,mats.windows,calles,figuras,marcados,reflejar(mats.windows.clone(),mats.sonda))
  }
  catch(e){console.warn('No se pudo adelantar el enlace de materiales.',e)}
  const limite=performance.now()+10000,canal=new MessageChannel()

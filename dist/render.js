@@ -2,7 +2,7 @@ import {radioCopas} from './nivelGrafico.js'
 import {relojSolar,leerHora,prepararCielo} from './cielo.js'
 import {luzDelDia,iluminarReflejos,sereno} from './luzDelDia.js'
 import {solGradual} from './solGradual.js'
-import {vidrioGLSL,conectar,datosEspejos} from './optica.js'
+import {vidrioGLSL,conectar,caminoReflejo,datosEspejos} from './optica.js'
 import {reflejar} from './metal.js'
 import {reflejos} from './reflejos.js'
 import {sombras,adelantoSol} from './sombras.js'
@@ -279,7 +279,7 @@ export function addMat(key,map,props={},shader='',uniforms={}){
     `)
    }
    const muro=muros.has(key)
-   s.fragmentShader=(cristal?vidrioGLSL+(brillo.activo?destelloGLSL:''):'')+'uniform float timeOfDay,enVuelo; varying vec3 vW;\n'+(muro||key==='urbano'?camposMuro:'')+Object.entries(uniforms).filter(([,v])=>v!==mats.sonda).map(([k,v])=>'uniform '+(v.isMatrix4?'mat4':'sampler2D')+' '+k+';').join('\n')+'\n'+s.fragmentShader.replace('#include <opaque_fragment>',(muro?murosGLSL:'')+(key==='urbano'?conPatina(shader):key==='glass'?conCortina(shader):shader)+'\n#include <opaque_fragment>')
+   s.fragmentShader=(cristal?caminoReflejo()+vidrioGLSL+(brillo.activo?destelloGLSL:''):'')+'uniform float timeOfDay,enVuelo; varying vec3 vW;\n'+(muro||key==='urbano'?camposMuro:'')+Object.entries(uniforms).filter(([,v])=>v!==mats.sonda).map(([k,v])=>'uniform '+(v.isMatrix4?'mat4':'sampler2D')+' '+k+';').join('\n')+'\n'+s.fragmentShader.replace('#include <opaque_fragment>',(muro?murosGLSL:'')+(key==='urbano'?conPatina(shader):key==='glass'?conCortina(shader):shader)+'\n#include <opaque_fragment>')
    if(indirecta)mats.iluminacion.instalar(s)
    solMovil.instalar(s,key)
    mats.nubes?.instalar(s)
