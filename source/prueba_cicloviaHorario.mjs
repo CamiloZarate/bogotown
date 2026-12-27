@@ -45,6 +45,10 @@ for(const TZ of ['Pacific/Kiritimati','Pacific/Pago_Pago','Asia/Tokyo','Europe/M
  const s=execFileSync(process.execPath,['--input-type=module','-e',`import {estado} from ${JSON.stringify(new URL('../dist/cicloviaHorario.js',import.meta.url).href)};console.log(JSON.stringify(['2026-12-27T12:00Z','2026-12-27T18:59Z','2026-12-27T19:00Z','2026-07-13T15:00Z'].map(t=>estado(new Date(t)).abierta)))`],{env:{...process.env,TZ}})
  assert.equal(String(s).trim(),'[true,true,false,true]',TZ)
 }
+// Viernes Santo: festivo sin ciclovía. El jueves y el domingo sí hay.
+for(const [jueves,viernes,domingo] of [['2025-04-17','2025-04-18','2025-04-20'],['2026-04-02','2026-04-03','2026-04-05'],['2027-03-25','2027-03-26','2027-03-28']]){
+ assert.ok(abre(jueves+'T10:00')&&!abre(viernes+'T10:00')&&abre(domingo+'T10:00'),viernes)
+}
 // Modos del menú.
 assert.ok(estado(en('2026-12-25T03:00'),'siempre').abierta&&!abre('2026-12-27T10:00','apagada'))
 console.log('Horario de la ciclovía: festivos de 2025 a 2027, suspensiones y husos')

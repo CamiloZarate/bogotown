@@ -27,6 +27,8 @@ export const festivo=(fecha=new Date())=>festivoUTC(bogota(fecha))
 function jornada(d){
  const corto=d.getUTCMonth()+1+'-'+d.getUTCDate(),largo=d.getUTCFullYear()+'-'+corto
  if(extra.has(largo))return true
+ // El Viernes Santo es festivo, pero no hay ciclovía.
+ if(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())===pascua(d.getUTCFullYear())-2*dia)return false
  return !suspendida.has(corto)&&!suspendida.has(largo)&&(!d.getUTCDay()||festivoUTC(d))
 }
 export const hayCiclovia=(fecha=new Date())=>jornada(bogota(fecha))
