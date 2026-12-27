@@ -45,6 +45,8 @@ function carroceria(T,g,mats,cache){
  const partes=[]
  let nv=0,ni=0,mayor=-1
  const vidrio=new T.Color(0x4b6677),tono=new T.Color()
+ // El piloto simple de una bicicleta o moto va de último, para poder dejarlo por fuera (sinPiloto).
+ const piloto=g.userData.rider,delPiloto=[]
  g.traverse(o=>{
   if(!o.isMesh||o.material.transparent||o.material.map)return
   const pieza=o.userData.pieza
@@ -53,10 +55,12 @@ function carroceria(T,g,mats,cache){
   const indices=o.geometry.index
   if(!indices||!n)return
   const forma=simplificar(o.geometry,pieza?9:18,cache)
-  partes.push({o,p,n,c,forma,luna:o.material===mats.windows||pieza==='glass'})
+  ;(piloto&&o.parent===piloto?delPiloto:partes).push({o,p,n,c,forma,luna:o.material===mats.windows||pieza==='glass'})
   if(forma.mayor>=0)mayor=Math.max(mayor,nv+forma.mayor)
   nv+=forma.vertices.length;ni+=forma.caras.length
  })
+ const sinPiloto=partes.reduce((s,q)=>s+q.forma.caras.length,0)
+ partes.push(...delPiloto)
  const pos=new Float32Array(nv*3),normal=new Float32Array(nv*3),color=new Float32Array(nv*3)
  const tri=mayor>=65535?new Uint32Array(ni):new Uint16Array(ni)
  let v=0,j=0
@@ -83,6 +87,12 @@ function carroceria(T,g,mats,cache){
  geo.setAttribute('normal',new T.BufferAttribute(normal,3))
  geo.setAttribute('color',new T.BufferAttribute(color,3))
  geo.setIndex(new T.BufferAttribute(tri,1));geo.computeBoundingSphere()
+ if(delPiloto.length){
+  // Los mismos datos en la GPU, con menos triángulos.
+  const s=geo.userData.sinPiloto=new T.BufferGeometry()
+  s.attributes=geo.attributes;s.setIndex(geo.index);s.boundingSphere=geo.boundingSphere;s.setDrawRange(0,sinPiloto)
+  geo.addEventListener('dispose',()=>s.dispose())
+ }
  return geo
 }
 export function moviles(T,scene,copia,mats,camera,renderer,destino){
@@ -169,7 +179,7 @@ export function moviles(T,scene,copia,mats,camera,renderer,destino){
   if(a.malla){
    copia.remove(a.malla)
    if(a.sombra)copia.remove(a.sombra)
-   if(a.auto)a.malla.geometry.dispose()
+   if(a.auto)a.entera.dispose()
   }
   actores.delete(o)
  }
@@ -201,7 +211,8 @@ export function moviles(T,scene,copia,mats,camera,renderer,destino){
     // La carrocería inicial cambia al terminar la descarga del deportivo.
     if(!a.malla||a.inicio!==o.children[0]){
      const geo=carroceria(T,o,mats,formas)
-     if(a.malla){a.malla.geometry.dispose();a.malla.geometry=geo}
+     a.entera?.dispose();a.entera=geo
+     if(a.malla)a.malla.geometry=geo
      else a.malla=new T.Mesh(geo,pintura)
      a.inicio=o.children[0];a.fuente=o
     if(!a.sombra){
@@ -214,6 +225,9 @@ export function moviles(T,scene,copia,mats,camera,renderer,destino){
      }
     }
     }
+    // El vidrio refleja al piloto simple aunque en la calle vaya la persona; la sombra ya la pone ella (sombras.js).
+    const sola=a.entera.userData.sinPiloto
+    if(sola){a.malla.geometry=o.userData.rider.visible||o.userData.jinete?a.entera:sola;a.silueta=o.userData.rider.visible?a.entera:sola}
    }else if(!a.malla){
     // SkinnedMesh.clone(false) comparte los huesos, la geometría y el traje.
     // La esfera fija evita evaluar todos los vértices para cada cámara.

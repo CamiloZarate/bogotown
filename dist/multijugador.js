@@ -11,6 +11,7 @@ import {protagonista} from './protagonista.js'
 import {sueloDePie} from './personajes.js'
 import {cars,autoInvitado,revestirAuto,ubicarAuto} from './cars.js'
 import {monturaAjena,quitarMonturaAjena,pose} from './rides.js'
+import {sentar} from './jinete.js'
 import {telefono} from './telefono.js'
 import {figurasSala} from './figurasSala.js'
 import {enSala,tocaAuto} from './espacio.js'
@@ -421,7 +422,7 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   const [clase,a,b,placa,taxi]=ve.split('/')
   if(clase==='m'){
    const q=monturaAjena(Number(a)|0)
-   return q&&{obj:q.obj,contorno:MOTO_CHOQUE,mover(x,z,g,n){q.nivel=n;Object.assign(q,{x,z,a:g});pose(q)},soltar(){quitarMonturaAjena(q)}}
+   return q&&{obj:q.obj,montura:q,contorno:MOTO_CHOQUE,mover(x,z,g,n){q.nivel=n;Object.assign(q,{x,z,a:g});pose(q)},soltar(){quitarMonturaAjena(q)}}
   }
   const color=parseInt(clase==='s'?a:b,16),tinte=color>=0&&color<=0xffffff?color:0xd8d8d5
   if(clase==='s'){const q=cupe(tinte);if(q)return q}
@@ -440,6 +441,8 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
  }
  // ---- Cupo de personajes y figuras ----
  const figuras=figurasSala({T,scene,cupo:CUPO})
+ // A quien va en bicicleta o moto se le ve entero; en carro no.
+ const seVe=o=>!o.meta.s||!!o.movil?.montura
  let revision=0,cupo=telefono?6:16,ritmo=16,paciencia=3
  function soltarPersonaje(o){
   if(!o.av)return
@@ -451,7 +454,7 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   if((paciencia-=dt)<0){paciencia=1.5;cupo=Math.max(PERSONAJES[0],Math.min(PERSONAJES[1],cupo+(ritmo>26?-4:ritmo<20?2:0)))}
   if((revision-=dt)>0)return
   revision=.2
-  const cola=[...otros.values()].filter(o=>o.listo&&!o.meta.s&&o.lejos<CERCA+(o.av?15:0)).sort((a,b)=>a.lejos-(a.av?4:0)-b.lejos+(b.av?4:0)).slice(0,cupo)
+  const cola=[...otros.values()].filter(o=>o.listo&&seVe(o)&&o.lejos<CERCA+(o.av?15:0)).sort((a,b)=>a.lejos-(a.av?4:0)-b.lejos+(b.av?4:0)).slice(0,cupo)
   const con=new Set(cola)
   // Uno por turno: armar un personaje toma varios milisegundos.
   const falta=cola.find(o=>!o.av)
@@ -459,7 +462,7 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
   const sobran=[...otros.values()].filter(o=>o.av&&!con.has(o)).sort((a,b)=>b.lejos-a.lejos)
   for(const o of sobran){
    if(o.av.raiz)o.av.raiz.visible=false
-   if(!o.meta.s||sobran.length>4)soltarPersonaje(o)
+   if(seVe(o)||sobran.length>4)soltarPersonaje(o)
   }
  }
  function etiquetar(o){
@@ -653,7 +656,9 @@ export function multijugador({T,scene,p,altura,piso,say,hud,salud,sonar,liberar,
     const q=o.tumbo,tumbado=q?Math.min(1,q.th/q.max):0,av=o.av
     // Al recibir un golpe se dobla hacia atrás un instante.
     o.dolor=Math.max(0,o.dolor-dt*3.2);const sacude=Math.sin(Math.PI*o.dolor)
-    if(av&&!q?.quieto){
+    const montura=a.s?movil?.montura:null
+    if(montura)sentar(montura,!!av?.montar?.(dt,montura,a.v))
+    else if(av&&!q?.quieto){
      // La vuelta del paso es una sola: al cambiar de figura a personaje sigue el mismo pie adelante.
      o.fase=av.actualizar(dt,{x:a.x,y:pie,z:a.z,a:q?a.a+q.giro*Math.min(1,q.t/.4):a.a,visible:!a.s,velocidad:q?0:a.v,desde:o.fase,
       salto:m.sa||0,vertical:0,ataque:q?-1:o.ataque,arma:q?0:arma.clase,modelo:m.m,apuntar:!q&&m.ap,pitch:m.pi,combo:0})??o.fase
