@@ -96,7 +96,7 @@ export function regulados(l){
 // Donde se juntan dos ramales de ciclovía se turnan por corriente (no por carros).
 // Donde se juntan dos ramales sin carros nadie hace turnos: se baja la velocidad, se busca el hueco y se sigue. A quien no puede andar en
 // PACIENCIA segundos (o ESTORBO, lejos de una unión) se le ignoran los demás durante SUELTO metros: mejor un roce que una fila.
-const PACIENCIA=1.8,ESTORBO=9,SUELTO=8,MEZCLA=2.7
+const PACIENCIA=1.8,ESTORBO=9,SUELTO=8,MEZCLA=2.7,CABEN=34
 
 const angulo=a=>{a%=TAU;return a>PI?a-TAU:a<-PI?a+TAU:a}
 const topa=(v,a,b)=>v<a?a:v>b?b:v
@@ -340,6 +340,9 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    for(let j=0;j<6&&!ok;j++){k=rnd()*nr|0;const d=RQ[k];if(golpe)ok=d>10;else{const v=RV[k],i=round(RS[k]/v.H),m=alcance(v.x[i]-jug.x,v.z[i]-jug.z,d);ok=d>m*(m<R?.74:.87)}}
    if(!ok)continue
    const v=RV[k],s=RS[k]+entre(0,6),zona=v.zona
+   // Cerca de una unión no nacen más de los que caben andando.
+   let lleno=false;for(let i=0;i<J.length&&!lleno;i++)if(J[i].fases>1){const jx=J[i].x,jz=J[i].z,xs=v.x[round(s/v.H)]-jx,zs=v.z[round(s/v.H)]-jz;if(xs*xs+zs*zs<2500){let n=0;for(const q of A)if(q.vivo&&(q.x-jx)**2+(q.z-jz)**2<2500)n++;lleno=n>=CABEN}}
+   if(lleno)continue
    // La clase que más falta en esta zona.
    const conNinos=pedazoDe(v,s)>=0
    let suma=0,personas=0;for(let i=0;i<PLANTILLAS.length;i++){const p=PLANTILLAS[i];personas+=p.peso*zona[i]*p.m.length}
@@ -458,7 +461,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    const lo=min(u,c)-r,hi=max(u,c)+r
    for(let i=0;i<n;i++){
     const j=NI[i],mio=j>=0&&A[j].lider===q.lider,la=NL[i]+u,ad=ND[i],ancho=r+NR[i]+(j===-1?(harto?.18:.42):j===-2?.25:.16),lm=topa(NM[i]+u,la-.9,la+.9),junta=q._hl+NH[i]
-    if(mio&&j>=0)continue
+    if(j>=0&&(mio||q._fa>0))continue
     const en=abs(la-c)<ancho||abs(lm-c)<ancho
     // Al lado o llegando por detrás en el hueco que quiero: no se puede.
     if(abs(c-u)>.12&&la>lo-NR[i]-.1&&la<hi+NR[i]+.1&&abs(la-u)>=ancho*.8||en&&abs(c-u)>.12){
@@ -651,7 +654,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // Orillarse un rato: a tomar algo, a descansar.
   if(guia&&q._g===0){
    q._as-=dt
-   if(q._pa===0&&q._as<0&&W>2.2){const h=H[q._h],o=H[q._h-e];if((!h||(e>0?h.a-q._s:q._s-h.b)>22)&&(!o||(e>0?q._s-o.b:o.a-q._s)>10+q._n*2.5)){q._pa=1;q._rt=entre(14,55)}else q._as=8}
+   if(q._pa===0&&q._as<0&&W>2.2&&!juntoAUnion(q)){const h=H[q._h],o=H[q._h-e];if((!h||(e>0?h.a-q._s:q._s-h.b)>22)&&(!o||(e>0?q._s-o.b:o.a-q._s)>10+q._n*2.5)){q._pa=1;q._rt=entre(12,30)}else q._as=8}
    if(q._pa===1&&caja&&q._ry<7){q._pa=0;q._as=8}
    if(q._pa===1){pu=W-q._r-.06;v0=min(v0,abs(q._u-pu)<.35?0:1.8+abs(q._u-pu));if(q.v<.06){q._pa=2;q.gesto=q._f<3||q._f===6?'toma':'descansa'}}
    else if(q._pa===2){pu=q._u;v0=0;q._rt-=dt;if(q._rt<0){let libre=true;for(let i=0;i<n;i++)if(ND[i]<.5&&ND[i]>-13&&NV[i]>1&&abs(NL[i])<1.1&&-ND[i]<NV[i]*2.2)libre=false;if(libre){q._pa=0;q._as=entre(240,1200);q.gesto=''}}}
@@ -717,7 +720,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   // La paciencia: corta en una unión, más larga en otra parte. Detrás de la cinta, orillado o descansando se espera lo que toque.
   const zona=q._g===2&&q._ge!==q._go||cercaDeUnion(q)
   if(q.v>.9||q._pa>0||q._ga||tope<3||q._ce&&q._ry<60)q._pz=0
-  else if(q.v<.5&&v0>.3&&(q._pz+=dt)>(zona?PACIENCIA:ESTORBO)&&libreDelJugador(q,tx,tz)){q._fa=SUELTO;q._pz=0}
+  else if(q.v<.5&&v0>.3&&(q._pz+=dt)>(zona?PACIENCIA:ESTORBO)){q._fa=SUELTO;q._pz=0}
   if(q.v<.05){q.quieto+=dt;if(q._pa===0&&tope>1e8)q._bl+=dt}else{q.quieto=0;if(q.v>.6)q._bl=0}
   // Gestos de paso.
   if((q._gt-=dt)<0){
@@ -726,9 +729,9 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   }
   if(tope<4&&q.v<.1){if(!q.gesto)q.gesto='espera'}else if(q.gesto==='espera'&&q.v>.4)q.gesto=''
  }
+ // Nadie se orilla a descansar donde la gente se está mezclando.
+ const juntoAUnion=q=>{for(let i=0;i<J.length;i++)if(J[i].fases>1&&(J[i].x-q.x)**2+(J[i].z-q.z)**2<6400)return true;return false}
  const cercaDeUnion=q=>{const H=q._v.hitos,h=H[q._h],o=H[q._h-q._e];return h!==undefined&&h.n!==null&&h.n.brazos.length>1&&abs(h.s-q._s)<16||o!==undefined&&o.n!==null&&o.n.brazos.length>1&&abs(o.s-q._s)<16}
- // A través del jugador no pasa nadie.
- const libreDelJugador=(q,tx,tz)=>{if(!jug.hay)return true;const dx=jug.x-q.x,dz=jug.z-q.z,ad=dx*tx+dz*tz;return ad<-.5||ad>9||abs(-dx*tz+dz*tx)>q._r+jug.r+.2}
  // El patinador se va de un lado al otro con cada empuje; la patineta dibuja eses largas.
  const vaiven=q=>q._f===6?.1*sin(TAU*q.fase)*min(1,q.v*.4):q._f===7?.15*sin(q.rodado*.52)*min(1,q.v*.4):0
  // Decidir (mirar a los demás, escoger puesto, frenar) se hace 30 veces por segundo cerca y 16 lejos; moverse, en cada cuadro.
