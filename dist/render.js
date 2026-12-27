@@ -1,4 +1,4 @@
-import {radioCopas} from './nivelGrafico.js'
+import {radioCopas,baja} from './nivelGrafico.js'
 import {relojSolar,leerHora,prepararCielo} from './cielo.js'
 import {luzDelDia,iluminarReflejos,sereno} from './luzDelDia.js'
 import {solGradual} from './solGradual.js'
@@ -72,7 +72,12 @@ if(!telefono){
 }
 const gl=renderer.getContext(),di=gl.getExtension('WEBGL_debug_renderer_info')
 export const software=di&&/swiftshader|llvmpipe/i.test(gl.getParameter(di.UNMASKED_RENDERER_WEBGL))
-brillo.activo&&=!mobile&&!software
+// Para ahorrar memoria, Three achica las imágenes que sube: a 512 en Baja y a 1024 en celulares. El tope es
+// sólo para imágenes: la pantalla y las sombras siguen usando el de verdad (topeGrafica).
+const topeGrafica=renderer.capabilities.maxTextureSize
+renderer.capabilities.topeGrafica=topeGrafica
+if(baja||telefono)renderer.capabilities.maxTextureSize=baja?512:1024
+brillo.activo&&=!mobile&&!software&&!baja
 if(brillo.activo)orientarCielo(T.ShaderChunk)
 // Lo opaco sale con alfa 1 y una hoja con menos. La gente y los vehículos salen
 // con 4: así los reconoce el suavizado (film.js). Nadie más lee ese canal.
@@ -82,7 +87,7 @@ T.ShaderChunk.opaque_fragment=T.ShaderChunk.opaque_fragment.replace('diffuseColo
 // Se decide al cargar, antes de compilar el primer material.
 let naceReducida=false
 {
- const k=mobile||software||!renderer.extensions.has('EXT_color_buffer_float')?1:reduccionInicial(innerWidth*innerHeight*devicePixelRatio**2)
+ const k=mobile||software||baja||!renderer.extensions.has('EXT_color_buffer_float')?1:reduccionInicial(innerWidth*innerHeight*devicePixelRatio**2)
  naceReducida=k<1
  if(k<1)T.ShaderChunk.map_fragment=T.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )','texture2D( map, vMapUv, '+Math.log2(k).toFixed(3)+' )')
 }
@@ -100,15 +105,15 @@ scene.add(hemi,sun,sun.target);sun.castShadow=true
 // Reserva exterior para que el límite de 52 m siga cubierto al caminar.
 // La densidad en texeles por metro se conserva en los tres perfiles.
 const sh=sun.shadow,radio=52*7/6
-sh.mapSize.setScalar(software?1200:mobile?1792:3584)
+sh.mapSize.setScalar(baja?512:software?1200:mobile?1792:3584)
 Object.assign(sh.camera,{left:-radio,right:radio,top:radio,bottom:-radio,near:2,far:238})
 sh.normalBias=.019;sh.bias=-.00006
 // Three cuenta juntas las texturas de vértice y de fragmento, pero las compara con
 // el límite del fragmento. El aviso debe salir sólo al pasar el límite conjunto.
 renderer.capabilities.maxTextures=gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)
 const montana=sombraCerros(T)
-const solMovil=sombras(T,renderer,camera,sun,mobile||software,mobile&&!software)
-const renderFilm=film(renderer,camera,mobile||software,sun,{hemi})
+const solMovil=sombras(T,renderer,camera,sun,mobile||software||baja,mobile&&!software)
+const renderFilm=film(renderer,camera,mobile||software||baja,sun,{hemi})
 export const suavizado=renderFilm
 let cielo
 export let hour=0,horaLocal=-1
@@ -118,13 +123,13 @@ export let luz=null
 // ?escala3d=auto: en resolución nativa, bajar sólo la vista 3D (hasta 75 %)
 // cuando la GPU no alcanza el refresco de la pantalla. Por defecto, apagado.
 const escala=resolucion(software,mobile,resize,
- new URLSearchParams(globalThis.location?.search).get('escala3d')==='auto'?r=>renderFilm.escala3d(r):null)
+ new URLSearchParams(globalThis.location?.search).get('escala3d')==='auto'?r=>renderFilm.escala3d(r):null,baja)
 let angular=false,encuadre=0
 export function lenteReferencia(fov){encuadre=fov;resize()}
 export function cambiarAngular(){
  angular=!angular;resize();return angular
 }
-const limiteTextura=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
+const limiteTextura=Math.min(topeGrafica,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
 const [maxVistaX,maxVistaY]=gl.getParameter(gl.MAX_VIEWPORT_DIMS)
 // Ahorro de batería: menos píxeles por cuadro (juego.js limita además los cuadros).
 let ahorro=false
@@ -324,7 +329,8 @@ function ladrilloVirrey(){
 export async function setup(){
  anticiparActores()
  const gi=new URLSearchParams(globalThis.location?.search).get('gi')
- const luz=gi==='0'?null:prepararLuz(T,gi)
+ // En Baja no se calcula la luz indirecta: en gráficas viejas era trabajo de más justo al cargar.
+ const luz=gi==='0'||baja&&!gi?null:prepararLuz(T,gi)
  const files='red_brick red_bricks_04 red_bricks_04N concrete_wall_004 concrete_pavement_02 concrete_pavement_02N concrete_floor_02 red_brick_pavers asphalt_02 asphalt_02N cesped cortezas oak ash arbolado sky ao wooden_lounge lebombo variacion_suelo granos_asfalto'.split(' ')
  let n=0
  await Promise.all(files.map(async k=>{

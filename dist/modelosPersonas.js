@@ -1,3 +1,4 @@
+import {R} from './nivelGrafico.js'
 const archivos=['casual-man','casual-woman','business-man','business-woman']
 // Personas realistas convertidas por source/personas/convertir.py: archivo,
 // clase (0 hombre informal, 1 mujer informal, 2 hombre formal, 3 mujer
@@ -29,7 +30,7 @@ export function modeloPersona(tipo){
 // persona ocupa unos 5,6 MB de memoria de video y con las 26 serían ~145 MB.
 const movil=!!globalThis.matchMedia?.('(pointer:coarse)').matches
 export function personaDe(tipo,semilla=0){
- const lista=realistas.filter(r=>r[1]===tipo).slice(0,movil?2:undefined)
+ const lista=realistas.filter(r=>r[1]===tipo).slice(0,movil||R.baja?2:undefined)
  if(!lista.length)return tipo
  let n=semilla%lista.reduce((t,r)=>t+(r[2]??1),0)
  for(const r of lista)if((n-=r[2]??1)<0)return r[0]
