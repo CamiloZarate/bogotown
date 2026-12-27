@@ -382,6 +382,19 @@ export function bloqueo(x,z,r,except=null,checkCars=true,nivel=except?.nivel||0,
  }
  return 0
 }
+// Buses, camiones y furgones: lo que sí tapa una cámara. Por encima de un carro bajo se ve.
+export function tocaAlto(x,z,r,except=null,nivel=0){
+ if(colisionBus?.(x,z,r,nivel,except))return true
+ for(const list of candidatos(null,x,z,r))for(const q of list)
+  if(q!==except&&(q.bus||q.tm||q.real==='ambulancia'||q.contorno?.largo>2.65)&&abs((q.nivel||0)-nivel)<=2.4&&tocaAuto(q,x,z,r))return true
+ return false
+}
+// Cualquier vehículo, alto o bajo.
+export function tocaVehiculo(x,z,r,except=null,nivel=0){
+ if(patrullas.length&&tocaPatrulla(x,z,r,nivel,except)||ajenos.length&&tocaAjeno(x,z,r,nivel)||enSala.length&&tocaSala(x,z,r,nivel))return true
+ for(const list of candidatos(null,x,z,r))for(const q of list)if(q!==except&&abs((q.nivel||0)-nivel)<=2.4&&tocaAuto(q,x,z,r))return true
+ return false
+}
 export function cabeAuto(x,z,a,c,nivel=c?.nivel||0,listas=vehiculos,cerca=null){
  const u=sin(a),v=cos(a)
  const m=c?.contorno,radio=m?.ancho??.91,eje=m?.eje??1.37,lejos=m?.largo>4?14:9

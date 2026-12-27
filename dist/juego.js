@@ -25,11 +25,12 @@ import {preparar as prepararMuros} from './edificios.js'
 import {calles} from './calles.js'
 import {parqueados} from './parqueados.js'
 import {crearParqueaderos} from './parqueaderos.js'
-import {calleCercana,estacionar,cabeAuto,patrullas,ejeCercano} from './espacio.js'
+import {tocaVehiculo,calleCercana,estacionar,cabeAuto,patrullas,ejeCercano} from './espacio.js'
 import {aparicion,zonaAlAzar,puntoEn} from './aparicion.js'
 import {altura,cargarRelieve,cargarPagina,pendiente,asentar} from './relieve.js'
 import {cerros} from './cerros.js'
-import {suavizado,hour,horaLocal,cambiarAngular,lenteReferencia,lighting} from './render.js'
+import {suavizado,hour,horaLocal,cambiarAngular,lenteReferencia,enfocar,lenteActual,lighting} from './render.js'
+import {cine,lentePara,acercarLente,toma,rezago,brazo} from './lente.js'
 import {actualizarTramos,materialTela} from './tramos.js'
 import {anticiparExcavacion} from './desniveles.js'
 import {primero,entradaCilindro,libre as tramoLibre} from './impactos.js'
@@ -1122,6 +1123,7 @@ function mini(){
 // un cambio de superficie (andén, pasarela, losa) no suba la vista de golpe.
 let ojoNivel=null
 function cam(dt){
+ enfocar(acercarLente(lenteActual(),lentePara({sentado:!!p.seat,cabina:hood,vuela:!!p.seat?.avion,tercera:jugador.cam3,interior:(piso.techoCamara??Infinity)<6,holgura:jugador.holgura,velocidad:p.v}),dt))
  // Ver desde 8 cm deja 25 cm de precisión a 600 m: desde el aire el pasto y las fachadas se pelean con
  // lo que tienen detrás y titilan. Lejos del suelo sólo está cerca el propio avión. Cada cambio borra el
  // historial del suavizado (temporal.js): entre 16 y 22 m se queda como estaba.
@@ -1164,20 +1166,25 @@ function cam(dt){
    if(peso)camera.position.y+=peso*(altura(p.x,p.z)-altura(camera.position.x,camera.position.z))
    camera.rotation.set(p.pitch-(ojo?.12:.045),-a,0,'YXZ')
   }else{
-   const seguimiento=1-clamp(abs(p.aim)*1.45,0,1)
-   a-=(p.arrastre||0)*seguimiento
-   let d=(bus?14:furgon?10:p.seat.ride?5.18:6.74)+abs(p.v)*.066+(p.empuje||0)*.038
-   for(let r=2;r<d;r+=.41)if(piso.bloqueaCamara(p.x-r*sin(a),p.z+r*cos(a),.12)){d=r;break}
-   let y=clamp((bus?6.4:furgon?5.4:p.seat.ride?2.63:3.12)-p.pitch*6.1-(p.empuje||0)*.011,1.15,bus?9:furgon?8:5.82)
+   const seguimiento=1-clamp(abs(p.aim)*1.45,0,1),plano=cine?toma(bus?'bus':furgon?'furgon':p.seat.ride?'moto':'carro'):null
+   {const r=p.a-sigue.rumbo(p,dt);if(plano)a-=Math.atan2(sin(r),cos(r))*seguimiento}
+   if(!plano)a-=(p.arrastre||0)*seguimiento
+   let d=(plano?plano.d:bus?14:furgon?10:p.seat.ride?5.18:6.74)+abs(p.v)*(plano?.03:.066)+(p.empuje||0)*(plano?.09:.038)
+   if(sigue.nuevo)detras.reiniciar()
+   const entera=d
+   d=detras.medir(d,(r,g)=>piso.bloqueaCamara(p.x-r*sin(a+g),p.z+r*cos(a+g),.12),dt)
+   let y=clamp((plano?plano.y:bus?6.4:furgon?5.4:p.seat.ride?2.63:3.12)-p.pitch*(plano?8:6.1)-(p.empuje||0)*.011,plano?.8:1.15,bus?9:furgon?8:5.82)+(1-d/entera)*1.1+(bus||furgon?0:1.35*detras.alzar(r=>tocaVehiculo(p.x-r*sin(a),p.z+r*cos(a),.3,p.seat,p.seat.nivel||0),entera,dt))
    camera.position.set(p.x-d*sin(a),y+piso.offset+piso.apoyoAuto,p.z+d*cos(a))
-   const frente=furgon?5.5:2.5,ax=p.x+sin(a)*frente,az=p.z-cos(a)*frente
+   const frente=plano?4:furgon?5.5:2.5,ax=p.x+sin(a)*frente,az=p.z-cos(a)*frente
    const base=altura(camera.position.x,camera.position.z)
    const ajuste=peso?peso*(altura(p.x,p.z)-base):0
    camera.position.y+=ajuste
-   camera.lookAt(ax,piso.offset+piso.apoyoAuto+1.14+p.pitch*1.6+ajuste+(1-peso)*(altura(ax,az)-base),az)
+   camera.lookAt(ax,piso.offset+piso.apoyoAuto+(plano?plano.mira:1.14)+p.pitch*1.6+ajuste+(1-peso)*(altura(ax,az)-base),az)
+   if(plano&&sigue.ladeo)camera.rotateZ(sigue.ladeo*seguimiento)
   }
  }
 }
+const sigue=rezago(),detras=brazo()
 const formatoAltura=new Intl.NumberFormat(region),coma=region==='es-CO'?',':'.'
 function informar(id,texto){
  const nodo=$(id)
