@@ -490,11 +490,11 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
   lugar(v,sP,e*q._u);const x0=O[0],z0=O[1],tx=O[2]*e,tz=O[3]*e
   const wB=anchoEn(w,b.s);let uB=topa(q._u,min(.45,wB*.3),wB-q._r-.05)
   const vuelta=O[2]*e*sin(b.a)-O[3]*e*cos(b.a)<-.9;if(vuelta)uB=b===v.vuelta?topa(2-q._u,q._u,wB-q._r-.05):max(.35,q._u)
-  const sB=vuelta?sP:b.s // en la punta, medio círculo parejo: sale a la misma altura por la que entró
+  const sB=vuelta&&w===v?sP:b.s // en la punta, medio círculo parejo: sale a la misma altura por la que entró
   lugar(w,sB,b.dir*uB);let bx=O[0],bz=O[1];const cx=O[2]*b.dir,cz=O[3]*b.dir,sn=tx*cz-tz*cx,co=tx*cx+tz*cz
   // Distancia de salida: donde se cortan las dos paralelas, más el radio del giro.
   let y
-  if(co<-.9)y=0
+  if(co<-.9)y=w===v?0:2.5
   else if(abs(sn)>.3){y=((x0-bx)*tz-(z0-bz)*tx)/(cx*tz-cz*tx);y=topa(y,-14,14);const en=(bx+cx*y-x0)*tx+(bz+cz*y-z0)*tz;y+=topa(en,q._f<3?3:1.5,q._f<3?5:3)}
   else y=max(3.5,hypot(bx-x0,bz-z0)*.5+1,abs(q._u-uB)*2)
   q._gS=topa(sB+b.dir*y,.02,w.L-.02);q._gU=uB
@@ -608,7 +608,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
       largo+=2*q._hl;q._ce=corre<=0
       // Entra sólo si alcanza a salir; si ya no puede frenar sin clavarse, sigue.
       const llega=max(0,raya)/max(.8,q.v),vc=max(1,v0)*(rueda?1:PRISA),cruza=min(VERDE-12,largo/vc+max(0,vc-q.v)/(1.6*q._am)),frena=q.v*q.v/(2*max(.3,raya+.3))
-      let pasa=corre>0&&(q._yo===1||corre>llega+cruza)
+      let pasa=corre>0&&(q._yo===1||corre>llega+cruza+1)
       // Un perro no cruza sin su dueño.
       if(q._f===8&&g.vivo&&g._v===v&&g._e===e&&g._g===0&&g._yo===0&&(g._s-q._s)*e<h.b-h.a&&g._h===q._h)pasa=false
       if(pasa&&!une&&q._yo===0&&raya<1.5+q.v*.6&&frena<3.2&&salidaLlena(q,h))pasa=false
@@ -636,7 +636,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
     if(cierraAntes(q,w,falta,t)){tope=min(tope,falta);q._ce=true;q._ry=max(0,falta)}}}
   }
   // A quien le cierran la cinta en plena calzada sale por donde iba, sin parar ni ceder: primero se despeja la calle.
-  if(J.length&&!q._cr&&enCalzada(q,t)){q._fa=max(q._fa,3);v0=max(v0,min(q._c*1.3,rueda?3.8:2.5));tope=1e9;q._ce=false}
+  const sale=J.length>0&&!q._cr&&enCalzada(q,t);if(sale)q._fa=max(q._fa,3)
   // Con niños: la vuelta antes del cruce. El adulto la da apenas ve campo en los últimos 70 m, y los suyos con él; si no hay cómo,
   // esperan orillados al final. De ahí no pasan.
   // También se devuelve quien ve una fila de más de 25 personas detrás de la cinta.
@@ -699,6 +699,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
    }
   }else if(q.clase==='perro'&&!dentro&&q._bl<1.5)q._m=q._p
   if(tope<.04&&q.v<.3)v0=0 // en la raya se está quieto, no se va corriendo de a poquitos
+  if(sale){v0=max(v0,rueda?min(q._c*1.3,3.8):2.5);tope=1e9;q._ce=false}
   // Velocidad: la que quiere, sin comerse al de adelante (modelo del conductor inteligente).
   let acc=v0>.05?q._am*(1-(q.v/v0)**(q.v>v0?2:4)):-1.2
   if(acc<-q._b)acc=-q._b
@@ -755,7 +756,7 @@ export function flujo({lineas=[],semilla=1,cupo=140,altura=null,hora=10.5,radio=
  const juntoAUnion=q=>{for(let i=0;i<J.length;i++)if(J[i].fases>1&&(J[i].x-q.x)**2+(J[i].z-q.z)**2<6400)return true;return false}
  const vj0=v=>v>.4 // va para el mismo lado
  // ¿Se cierra la calle `w`, que está a `falta` metros, antes de que alcance a cruzarla? Sólo si todavía puede frenar sin clavarse.
- const cierraAntes=(q,w,falta,t)=>quedaPaso(w.c,t)+LIBRA*.25<(falta+w.h-w.d+2*q._hl+.8)/max(q.v,min(q._c*.85*(q._f<3?1:PRISA),4))&&q.v*q.v/(2*max(.3,falta+.3))<4.2
+ const cierraAntes=(q,w,falta,t)=>quedaPaso(w.c,t)<(falta+w.h-w.d+2*q._hl+.8)/max(q.v,min(q._c*.85*(q._f<3?1:PRISA),4))&&q.v*q.v/(2*max(.3,falta+.3))<4.2
  // ¿El cuerpo está en la calzada de unos carros que ya van a pasar? Mira la unión entera, porque una curva puede atravesarla de lado.
  function enCalzada(q,t){
   for(let i=0;i<J.length;i++){const n=J[i];if(!n.carros||abs(n.x-q.x)>45||abs(n.z-q.z)>45)continue
